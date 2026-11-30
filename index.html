@@ -1052,7 +1052,11 @@ Ex.: &quot;Pagar imposto amanhã às 10h&quot;" onkeydown="handleKey(event)"></t
 <div class="notif info" id="notif">Aguardando login Google…</div>
 <script>
 const CLIENT_ID='150189154211-br8invtfrin89lfes5d0488876ansq8c.apps.googleusercontent.com';
-const SCOPES='https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email';
+// calendar.calendarlist.readonly (30/11/2026): permite saber QUE calendários a pessoa
+// tem visíveis (principal + secundários + partilhados/subscritos) para os ler a todos.
+// Só leitura da lista; os eventos continuam a usar calendar.events.
+const CAL_LIST_SCOPE='https://www.googleapis.com/auth/calendar.calendarlist.readonly';
+const SCOPES='https://www.googleapis.com/auth/calendar.events '+CAL_LIST_SCOPE+' https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email';
 // Cliente OAuth do tipo "iOS" (Google Cloud, projeto Assistente TOC). Só o
 // app nativo iOS o usa, no fluxo authorization-code + PKCE: o Safari do
 // iPhone (ITP) bloqueia a renovação silenciosa por iframe que funciona no
@@ -1114,6 +1118,7 @@ function renderLoginDebug(){
 let cu=null,gToken=null,gProfile=null;
 let pendingRefreshToken=null;
 let tasks=[],gcalEvs=[],notes=[];
+let gcalInfo={calendars:[],needsReconnect:false,failed:[],account:''}; // ver fetchCal()
 let filter='all',shareMode=false,isDark=false,selectedDay=null;
 const AREAS={deus:{label:'Deus',emoji:'🙏'},pessoal:{label:'Pessoal',emoji:'👤'},familia:{label:'Família',emoji:'👨‍👩‍👧'},financas:{label:'Finanças',emoji:'💰'},negocios:{label:'Negócios',emoji:'💼'}};
 let currentArea='',areaFilter='all';
@@ -2514,26 +2519,103 @@ function sendPush(title,body){
   if(Notification.permission==='granted')new Notification(`🔔 ${title}`,{body});
 }
 // ── GOOGLE CALENDAR ──────────────────────────────
+// 30/11/2026: lê TODOS os calendários visíveis da conta (antes só o "primary",
+// por isso eventos em calendários secundários/partilhados não apareciam —
+// caso da Monique e do Tiago). Lê a semana inteira (seg→dom) para a aba Semana.
+// Se o token ainda não tiver o escopo da lista (sessões antigas), cai para o
+// principal e pede para voltar a ligar o Google (gcalInfo.needsReconnect).
+function ymdLocal(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
+async function gcalJSON(url,tk){
+  const r=await fetch(url,{headers:{Authorization:`Bearer ${tk}`}});
+  if(!r.ok){const err=new Error(String(r.status));err.status=r.status;throw err;}
+  return r.json();
+}
+async function listVisibleCalendars(tk){
+  try{
+    let items=[],pt='';
+    do{
+      const j=await gcalJSON(`https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=reader&maxResults=250${pt?'&pageToken='+encodeURIComponent(pt):''}`,tk);
+      items=items.concat(j.items||[]);pt=j.nextPageToken||'';
+    }while(pt);
+    gcalInfo.needsReconnect=false;
+    const vis=items.filter(c=>c&&c.id&&!c.deleted&&(c.primary||(c.selected&&!c.hidden)));
+    vis.sort((a,b)=>(b.primary?1:0)-(a.primary?1:0));
+    return vis.map(c=>({id:c.id,name:String(c.summaryOverride||c.summary||c.id).slice(0,60),color:c.backgroundColor||'',primary:!!c.primary}));
+  }catch(e){
+    if(e.status===401)throw e;           // token caducado: trata o chamador
+    gcalInfo.needsReconnect=true;         // 403 = sessão sem o escopo novo
+    dbg(`calendarList: ${e.message} — a ler só o principal`);
+    return [{id:'primary',name:'Principal',primary:true}];
+  }
+}
+async function fetchCalendarEvents(cal,tk,timeMin,timeMax){
+  let items=[],pt='';
+  do{
+    const j=await gcalJSON(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal.id)}/events?timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}&singleEvents=true&orderBy=startTime&maxResults=250${pt?'&pageToken='+encodeURIComponent(pt):''}`,tk);
+    items=items.concat(j.items||[]);pt=j.nextPageToken||'';
+  }while(pt&&items.length<2000);
+  return items.map(e=>({e,cal}));
+}
+function expandGcalEvent({e,cal},rangeStart,rangeEnd){
+  if(!e||e.status==='cancelled'||!e.start)return[];
+  const me=(e.attendees||[]).find(a=>a&&a.self);
+  if(me&&me.responseStatus==='declined')return[];   // convites recusados não contam
+  const base={id:e.id,title:e.summary||'(sem título)',description:e.description||'',gcal:true,cal:cal.name,calId:cal.id,calPrimary:!!cal.primary,color:cal.color||''};
+  if(e.start.dateTime){
+    const d=new Date(e.start.dateTime);
+    return [{...base,date:ymdLocal(d),time:`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`}];
+  }
+  // dia inteiro: aparece em todos os dias que cobre (end.date é exclusivo)
+  const out=[];
+  const [y,m,dd]=String(e.start.date||'').split('-').map(Number);
+  const endS=(e.end&&e.end.date)||e.start.date;
+  const [y2,m2,d2]=String(endS).split('-').map(Number);
+  if(!y)return out;
+  let cur=new Date(y,m-1,dd);const stop=new Date(y2,m2-1,d2);
+  if(!(stop>cur))stop.setTime(new Date(y,m-1,dd+1).getTime());
+  for(let i=0;cur<stop&&i<62;i++){
+    if(cur>=rangeStart&&cur<rangeEnd)out.push({...base,date:ymdLocal(cur),time:null});
+    cur=new Date(cur.getFullYear(),cur.getMonth(),cur.getDate()+1);
+  }
+  return out;
+}
 async function fetchCal(){
   const tk=await getValidToken();
   if(!tk)return;
   try{
     document.getElementById('syncLbl').textContent='sincronizando…';
     const now=new Date();
-    const s=new Date(now.getFullYear(),now.getMonth(),now.getDate()).toISOString();
-    const e=new Date(now.getFullYear(),now.getMonth(),now.getDate(),23,59,59).toISOString();
-    const r=await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events?timeMin=${encodeURIComponent(s)}&timeMax=${encodeURIComponent(e)}&singleEvents=true&orderBy=startTime`,{headers:{Authorization:`Bearer ${tk}`}});
-    if(!r.ok)throw new Error(`${r.status}`);
-    const d=await r.json();
-    gcalEvs=(d.items||[]).map(e=>({id:e.id,title:e.summary||'(sem título)',description:e.description||'',date:(e.start.dateTime||e.start.date||'').split('T')[0],time:e.start.dateTime?e.start.dateTime.split('T')[1].substring(0,5):null,gcal:true}));
+    const dow=now.getDay()===0?6:now.getDay()-1;
+    const rangeStart=new Date(now.getFullYear(),now.getMonth(),now.getDate()-dow);
+    const rangeEnd=new Date(rangeStart.getFullYear(),rangeStart.getMonth(),rangeStart.getDate()+7);
+    const cals=await listVisibleCalendars(tk);
+    const results=await Promise.allSettled(cals.map(c=>fetchCalendarEvents(c,tk,rangeStart.toISOString(),rangeEnd.toISOString())));
+    const rej401=results.find(r=>r.status==='rejected'&&r.reason&&r.reason.status===401);
+    if(rej401)throw rej401.reason;
+    gcalInfo.calendars=cals;
+    gcalInfo.failed=cals.filter((c,i)=>results[i].status==='rejected').map(c=>c.name);
+    try{gcalInfo.account=(gProfile&&gProfile.email)||'';}catch(_){}
+    if(gcalInfo.failed.length&&gcalInfo.failed.length===cals.length)throw new Error('all-failed');
+    const seen=new Set(),evs=[];
+    results.forEach(r=>{ if(r.status!=='fulfilled')return;
+      r.value.forEach(x=>expandGcalEvent(x,rangeStart,rangeEnd).forEach(ev=>{
+        const k=`${x.e.iCalUID||x.e.id}|${ev.date}|${ev.time||''}`;
+        if(seen.has(k))return;seen.add(k);evs.push(ev);
+      }));
+    });
+    gcalEvs=evs.sort((a,b)=>(a.date+(a.time||'00:00')).localeCompare(b.date+(b.time||'00:00')));
     syncUI(true);renderCalBriefing();renderWeek();
-    notify(`${gcalEvs.length} evento(s) hoje`,'success');
-    // Cache today's events so the scheduled push (server-side) can mention them too
-    try{await window.fbSave(`calendar_cache/${cu}`,{date:new Date().toISOString().split('T')[0],events:gcalEvs.map(e=>({title:e.title,time:e.time}))});}catch(err){}
+    const today=ymdLocal(now);
+    const todayEvs=gcalEvs.filter(e=>e.date===today);
+    notify(`${todayEvs.length} evento(s) hoje · ${cals.length} calendário${cals.length>1?'s':''}`,'success');
+    dbg(`fetchCal: ${cals.length} calendários, ${gcalEvs.length} eventos na semana, ${gcalInfo.failed.length} com erro`);
+    // Cache só de HOJE para o briefing do servidor (que compara com a data local)
+    try{await window.fbSave(`calendar_cache/${cu}`,{date:today,events:todayEvs.map(e=>({title:e.title,time:e.time}))});}catch(err){}
   }catch(e){
     document.getElementById('syncLbl').textContent='erro';
     if(e.message==='401')notify('Sessão Google expirada. Faça login novamente.','error');
     else notify('Erro ao buscar agenda.','error');
+    renderCalBriefing(true);
   }
 }
 async function createCalEv(title,dateStr,timeStr,desc=''){
@@ -2600,7 +2682,7 @@ function renderWeekDay(ds){
   const tks=tasks.filter(t=>t.date===ds&&!t.done);
   if(!evs.length&&!tks.length){el.innerHTML=`<div class="empty-state"><div class="icon">📭</div>Sem compromissos neste dia</div>`;return;}
   el.innerHTML=[
-    ...evs.map(e=>`<div class="event-card gcal"><div class="ev-time">${e.time||'Dia todo'}</div><div class="ev-title">${esc(e.title)}</div></div>`),
+    ...evs.map(e=>`<div class="event-card gcal"${e.color?` style="border-left-color:${esc(e.color)}"`:''}><div class="ev-time">${e.time||'Dia todo'}</div><div class="ev-title">${esc(e.title)}</div>${!e.calPrimary&&e.cal&&(gcalInfo.calendars||[]).length>1?`<div style="font-size:10px;color:var(--text-dim);margin-top:2px;">${esc(e.cal)}</div>`:''}</div>`),
     ...tks.map(t=>`<div class="event-card"><div class="ev-time" style="color:var(--blue)">Tarefa</div><div class="ev-title">${esc(t.text)}</div></div>`)
   ].join('');
 }
@@ -4485,15 +4567,21 @@ function swipeToTab(dir){
   },{passive:true});
 })();
 // ── BRIEFING ─────────────────────────────────────
-function renderCalBriefing(){
-  const today=new Date().toISOString().split('T')[0];
+function renderCalBriefing(failed){
+  const today=ymdLocal(new Date());
   const todayEv=gcalEvs.filter(e=>e.date===today).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
   const sec=document.getElementById('calBriefing');
   if(!gToken&&isAppleUser()){sec.innerHTML=`<div style="font-size:12px;color:var(--text-dim);padding:8px 0;">Entrou com a Apple — a agenda do Google Calendar não está ligada nesta conta.</div>`;return;}
   if(!gToken){sec.innerHTML=`<div class="conn-box"><p>Conecte o Google para ver sua agenda.</p><button class="conn-btn" onclick="startGoogleAuth()">Conectar Google</button></div>`;return;}
-  sec.innerHTML=todayEv.length
-    ?todayEv.map(e=>`<div class="event-card gcal"><div class="ev-time">${e.time||'Dia todo'}</div><div class="ev-title">${esc(e.title)}</div></div>`).join('')
-    :`<div style="font-size:12px;color:var(--text-dim);padding:8px 0;">Nenhum compromisso hoje ✓</div>`;
+  const n=(gcalInfo.calendars||[]).length;
+  const many=n>1;
+  const reconnect=gcalInfo.needsReconnect?`<div class="conn-box" style="margin-bottom:8px;"><p>Para ver <b>todos</b> os seus calendários (e não só o principal), volte a ligar o Google uma vez.</p><button class="conn-btn" onclick="startGoogleAuth()">Ligar o Google de novo</button></div>`:'';
+  const errs=(gcalInfo.failed||[]).length?`<div style="font-size:11px;color:var(--text-dim);padding:4px 0;">⚠️ Não foi possível ler: ${esc(gcalInfo.failed.join(', '))}</div>`:'';
+  const src=n?`<div style="font-size:11px;color:var(--text-dim);padding:2px 0 0;">${n} calendário${many?'s':''} lido${many?'s':''}${gcalInfo.account?' · '+esc(gcalInfo.account):''}</div>`:'';
+  if(failed&&!todayEv.length){sec.innerHTML=reconnect+`<div style="font-size:12px;color:var(--red,#c0392b);padding:8px 0;">Não foi possível ler a agenda agora. Toque em ↻ para tentar de novo.</div>`;return;}
+  sec.innerHTML=reconnect+(todayEv.length
+    ?todayEv.map(e=>`<div class="event-card gcal"${e.color?` style="border-left-color:${esc(e.color)}"`:''}><div class="ev-time">${e.time||'Dia todo'}</div><div class="ev-title">${esc(e.title)}</div>${many&&!e.calPrimary?`<div style="font-size:10px;color:var(--text-dim);margin-top:2px;">${esc(e.cal)}</div>`:''}</div>`).join('')
+    :`<div style="font-size:12px;color:var(--text-dim);padding:8px 0;">Nenhum compromisso hoje ✓</div>`)+errs+src;
 }
 function renderShared(){
   const sh=tasks.filter(t=>t.shared);
