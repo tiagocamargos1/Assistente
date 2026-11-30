@@ -677,6 +677,7 @@ input:focus-visible,textarea:focus-visible,select:focus-visible{outline-offset:0
   <div class="login-sub" id="pinSub">Digite seu PIN de acesso</div>
   <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" id="pinInput" onkeydown="handlePinKey(event)" oninput="checkPinAutoSubmit()" style="width:160px;text-align:center;font-size:26px;letter-spacing:10px;background:var(--surface);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:12px;margin-bottom:18px;outline:none;" placeholder="••••">
   <button class="google-btn" onclick="submitPin()" style="margin-bottom:10px;justify-content:center;">Entrar</button>
+  <button class="google-btn" id="pinBioBtn" onclick="pinBioTap()" style="display:none;margin-bottom:10px;justify-content:center;background:var(--surface2);color:var(--text);"><span id="pinBioLbl">👆 Entrar com biometria</span></button>
   <button class="close-btn" style="max-width:240px;background:transparent;" onclick="showLoginScreen()">Usar login do Google</button>
 </div>
 <!-- HEADER -->
@@ -1037,6 +1038,14 @@ Ex.: &quot;Pagar imposto amanhã às 10h&quot;" onkeydown="handleKey(event)"></t
       <p style="font-size:11px;color:var(--text-dim);text-align:center;margin:6px 0;"><a href="https://tiagocamargos1.github.io/Assistente/privacidade.html" target="_blank" style="color:inherit;">Privacidade</a> · <a href="https://tiagocamargos1.github.io/Assistente/termos.html" target="_blank" style="color:inherit;">Termos</a></p>
       <button class="close-btn" style="border-color:#c06060;color:#c06060;" onclick="deleteAccount()">Eliminar a minha conta e os dados</button>
     </div>
+  </div>
+</div>
+<div class="modal-ov" id="bioOfferModal">
+  <div class="modal-box">
+    <h2>👆 Entrar mais depressa</h2>
+    <p style="font-size:13px;color:var(--text-muted);line-height:1.6;margin-bottom:14px;">Quer usar <b id="bioOfferLbl">a biometria</b> deste aparelho para entrar no Assistente, em vez de escrever o PIN? Fica só neste aparelho; o PIN continua a funcionar.</p>
+    <button class="close-btn" style="background:var(--gold);color:var(--bg);border-color:var(--gold);" onclick="acceptBioOffer()">Ativar</button>
+    <button class="close-btn" onclick="declineBioOffer()">Agora não</button>
   </div>
 </div>
 <div class="modal-ov" id="pinSetupModal">
@@ -1481,7 +1490,7 @@ function pinRegisterFail(uid){
 function pinResetFails(uid){try{localStorage.removeItem(`pinFails_${uid}`);localStorage.removeItem(`pinLockUntil_${uid}`);}catch(e){}}
 function handleProfileClick(uid){
   // No iOS, com Face ID/Touch ID ativo e sessão guardada, a biometria substitui o PIN.
-  if(bioEnabled()&&localStorage.getItem('sessionUid')===uid){
+  if(bioEnabled(uid)&&localStorage.getItem('sessionUid')===uid){
     tryBiometricUnlock(uid).then(ok=>{ if(!ok){ if(hasPin(uid))openPinScreen(uid); else quickLogin(uid); } });
     return;
   }
@@ -1499,6 +1508,7 @@ function openPinScreen(uid){
   document.getElementById('loginScreen').classList.add('hidden');
   document.getElementById('pinScreen').classList.remove('hidden');
   setTimeout(()=>document.getElementById('pinInput').focus(),100);
+  showPinBioBtn(uid);
 }
 function showLoginScreen(){
   document.getElementById('pinScreen').classList.add('hidden');
@@ -1549,6 +1559,7 @@ async function submitPin(){
   markSession(cu);
   updateChip();
   notify(`✓ Bem-vindo(a), ${USERS[cu].name}!`,'success');
+  setTimeout(()=>maybeOfferBio(cu),1500);
   // Always call renderCalBriefing()+fetchCal() here, even if the locally
   // stored Google token already looks expired — fetchCal() calls
   // getValidToken(), which now actually attempts a silent renewal before
@@ -1576,6 +1587,7 @@ async function confirmPinSetup(){
   pinResetFails(pendingPinSetupUser);
   document.getElementById('pinSetupModal').classList.remove('open');
   notify('🔒 PIN criado! Da próxima vez, use-o para entrar rápido.','success');
+  setTimeout(()=>maybeOfferBio(pendingPinSetupUser||cu),1200);
 }
 function skipPinSetup(){document.getElementById('pinSetupModal').classList.remove('open');}
 // ── SESSÃO PERSISTENTE (sobrevive a recarregamentos da página) ────
@@ -1591,8 +1603,8 @@ async function tryResumeSession(){
   let uid=null;
   try{uid=localStorage.getItem('sessionUid');}catch(e){}
   if(!uid||cu)return false;
-  if(bioEnabled()){
-    // iOS: Face ID/Touch ID substitui o PIN ao abrir a app
+  if(bioEnabled(uid)){
+    // Face ID/Touch ID/impressão digital substitui o PIN ao abrir a app
     const chk=await bioCheck();
     if(chk.isAvailable){
       const ok=await tryBiometricUnlock(uid);
@@ -1627,11 +1639,115 @@ async function tryResumeSession(){
 // biometria configurada (ex.: iPad da revisão da Apple) segue a sessão
 // persistente normal; se o utilizador cancelar, cai no PIN ou no login.
 function bioPlugin(){return(window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.BiometricAuthNative)||null;}
-function bioSupported(){return isNativeApp()&&!!bioPlugin();}
-function bioEnabled(){try{return bioSupported()&&localStorage.getItem('bio_enabled')!=='0';}catch(e){return false;}}
-function setBioEnabled(on){try{localStorage.setItem('bio_enabled',on?'1':'0');}catch(e){} notify(on?'Face ID ativado para entrar.':'Face ID desativado — entra com o PIN ou o Google.','info');}
+// ── Biometria na web (30/11/2026): WebAuthn com o autenticador do aparelho
+// (impressão digital no Android, Face ID/Touch ID no Safari do iPhone/Mac).
+// É um desbloqueio LOCAL, como o PIN: a credencial fica no aparelho, a sessão
+// Firebase continua a ser exigida em resumeSessionAs(). Chave: bioCred_<uid>.
+let webBioAvail=null;
+function isWebBioCapable(){return !isNativeApp()&&!!(window.PublicKeyCredential&&navigator.credentials&&window.isSecureContext);}
+async function webBioAvailable(){
+  if(webBioAvail!==null)return webBioAvail;
+  if(!isWebBioCapable())return(webBioAvail=false);
+  try{webBioAvail=!!(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());}catch(e){webBioAvail=false;}
+  return webBioAvail;
+}
+function webBioCred(uid){try{return uid?localStorage.getItem(`bioCred_${uid}`):null;}catch(e){return null;}}
+function webBioLabel(){
+  const ua=navigator.userAgent||'';
+  if(/iPhone|iPad|iPod/.test(ua))return'Face ID';
+  if(/Macintosh/.test(ua))return'Touch ID';
+  if(/Android/.test(ua))return'impressão digital';
+  return'biometria';
+}
+const b64u=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const ub64u=str=>{str=String(str).replace(/-/g,'+').replace(/_/g,'/');while(str.length%4)str+='=';const b=atob(str);const a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a;};
+async function registerWebBio(uid){
+  if(!(await webBioAvailable()))return false;
+  try{
+    let prof=null;try{prof=JSON.parse(localStorage.getItem(`gprofile_${uid}`)||'null');}catch(e){}
+    const name=(prof&&prof.email)||(USERS[uid]&&USERS[uid].name)||'utilizador';
+    const cred=await navigator.credentials.create({publicKey:{
+      challenge:crypto.getRandomValues(new Uint8Array(32)),
+      rp:{name:'Assistente Pessoal',id:location.hostname},
+      user:{id:crypto.getRandomValues(new Uint8Array(16)),name,displayName:(USERS[uid]&&USERS[uid].name)||name},
+      pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+      authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'discouraged'},
+      timeout:60000,attestation:'none'}});
+    if(!cred)return false;
+    localStorage.setItem(`bioCred_${uid}`,b64u(cred.rawId));
+    localStorage.setItem('bio_enabled','1');
+    dbg('webbio: registada');
+    return true;
+  }catch(e){dbg('webbio reg: '+(e&&(e.name||e.message)));return false;}
+}
+async function webBioVerify(uid){
+  const id=webBioCred(uid);if(!id)return false;
+  try{
+    const a=await navigator.credentials.get({publicKey:{
+      challenge:crypto.getRandomValues(new Uint8Array(32)),
+      rpId:location.hostname,
+      allowCredentials:[{type:'public-key',id:ub64u(id)}],
+      userVerification:'required',timeout:60000}});
+    if(!a||!a.response||!a.response.authenticatorData)return false;
+    const flags=new Uint8Array(a.response.authenticatorData)[32];
+    return !!(flags&0x04); // UV: o utilizador foi mesmo verificado (dedo/rosto)
+  }catch(e){dbg('webbio get: '+(e&&(e.name||e.message)));return false;}
+}
+function bioSupported(){return(isNativeApp()&&!!bioPlugin())||isWebBioCapable();}
+function bioEnabled(uid){
+  try{
+    if(localStorage.getItem('bio_enabled')==='0')return false;
+    if(isNativeApp())return !!bioPlugin();
+    return !!webBioCred(uid||localStorage.getItem('sessionUid'));
+  }catch(e){return false;}
+}
+async function setBioEnabled(on){
+  const lbl=isNativeApp()?bioLabel():webBioLabel();
+  if(!isNativeApp()){
+    const uid=cu||localStorage.getItem('sessionUid');
+    if(on){
+      const ok=await registerWebBio(uid);
+      if(!ok){notify(`Não foi possível ativar ${lbl} neste aparelho.`,'error');const t=document.getElementById('bioPrefToggle');if(t)t.checked=false;return;}
+    }else{try{localStorage.removeItem(`bioCred_${uid}`);}catch(e){}}
+  }
+  try{localStorage.setItem('bio_enabled',on?'1':'0');}catch(e){}
+  notify(on?`${lbl} ativado para entrar.`:`${lbl} desativado — entra com o PIN ou o Google.`,'info');
+}
+// Oferecer uma vez por pessoa/aparelho, depois de entrar com PIN ou criar o PIN
+async function maybeOfferBio(uid){
+  if(isNativeApp()||!uid||webBioCred(uid))return;
+  try{if(localStorage.getItem(`bioAsked_${uid}`))return;}catch(e){}
+  if(!(await webBioAvailable()))return;
+  const l=document.getElementById('bioOfferLbl');if(l)l.textContent=webBioLabel()==='biometria'?'a biometria':`o ${webBioLabel()==='impressão digital'?'leitor de impressão digital':webBioLabel()}`;
+  bioOfferUid=uid;
+  document.getElementById('bioOfferModal').classList.add('open');
+}
+let bioOfferUid=null;
+async function acceptBioOffer(){
+  document.getElementById('bioOfferModal').classList.remove('open');
+  try{localStorage.setItem(`bioAsked_${bioOfferUid}`,'1');}catch(e){}
+  const ok=await registerWebBio(bioOfferUid);
+  notify(ok?`✓ Pronto! Da próxima vez entra com ${webBioLabel()}.`:'Não foi possível ativar agora. Pode tentar em Mais → A minha conta.',ok?'success':'error');
+}
+function declineBioOffer(){
+  document.getElementById('bioOfferModal').classList.remove('open');
+  try{localStorage.setItem(`bioAsked_${bioOfferUid}`,'1');}catch(e){}
+  notify('Pode ativar mais tarde em Mais → A minha conta.','info');
+}
+async function pinBioTap(){
+  const uid=pendingPinUser;if(!uid)return;
+  const ok=await tryBiometricUnlock(uid);
+  if(!ok)notify('Não deu. Use o PIN.','info');
+}
+async function showPinBioBtn(uid){
+  const b=document.getElementById('pinBioBtn');if(!b)return;
+  const on=!isNativeApp()&&bioEnabled(uid)&&(await webBioAvailable());
+  b.style.display=on?'':'none';
+  const l=document.getElementById('pinBioLbl');if(l)l.textContent='👆 Entrar com '+webBioLabel();
+}
 let bioTypeCache=null;
 async function bioCheck(){
+  if(!isNativeApp())return {isAvailable:await webBioAvailable()};
   const p=bioPlugin(); if(!p)return {isAvailable:false};
   try{const r=await p.checkBiometry(); bioTypeCache=r; return r;}catch(e){return {isAvailable:false};}
 }
@@ -1658,10 +1774,12 @@ async function resumeSessionAs(uid){
   return true;
 }
 async function tryBiometricUnlock(uid){
-  if(!bioEnabled()||cu)return false;
+  if(!bioEnabled(uid)||cu)return false;
   const chk=await bioCheck();
   if(!chk.isAvailable){dbg('bio: indisponível — '+(chk.reason||chk.code||''));return false;}
-  try{
+  if(!isNativeApp()){
+    if(!(await webBioVerify(uid)))return false;
+  }else try{
     await bioPlugin().internalAuthenticate({reason:'Entrar no Assistente Pessoal',cancelTitle:'Usar PIN',allowDeviceCredential:false});
   }catch(e){
     dbg('bio: '+(e&&(e.code||e.message)||e));
@@ -1676,6 +1794,13 @@ function initBioPref(){
   const row=document.getElementById('bioPrefRow');
   if(!row)return;
   if(!bioSupported()){row.style.display='none';return;}
+  if(!isNativeApp()){
+    row.style.display='none';
+    webBioAvailable().then(ok=>{ if(!ok)return; row.style.display='flex';
+      document.getElementById('bioPrefToggle').checked=bioEnabled(cu);
+      const l=document.getElementById('bioPrefLabel');if(l)l.textContent=`Entrar com ${webBioLabel()} neste aparelho`;});
+    return;
+  }
   row.style.display='flex';
   document.getElementById('bioPrefToggle').checked=bioEnabled();
   bioCheck().then(()=>{const l=document.getElementById('bioPrefLabel');if(l)l.textContent=`Entrar com ${bioLabel()}`;});
