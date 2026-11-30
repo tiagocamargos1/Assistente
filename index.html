@@ -287,6 +287,16 @@ textarea::placeholder{color:var(--text-muted);white-space:pre-line;}
 .note-card:hover{border-color:var(--gold-dim);}
 .note-text{font-size:13px;color:var(--text);line-height:1.6;white-space:pre-wrap;}
 .note-meta{font-size:10px;color:var(--text-dim);margin-top:6px;}
+.notes-search{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:10px;color:var(--text);font-family:inherit;font-size:13px;padding:9px 12px;margin-bottom:10px;outline:none;}
+.note-card.pinned{border-color:var(--gold);}
+.note-head{display:flex;align-items:center;gap:6px;font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--text-dim);margin-bottom:4px;}
+.note-head .pin{margin-left:auto;}
+.note-text.clickable{cursor:pointer;}
+.note-text.done{text-decoration:line-through;color:var(--text-muted);}
+.note-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;}
+.note-actions button{background:var(--surface);border:1px solid var(--border);color:var(--text-muted);border-radius:999px;font-family:inherit;font-size:11px;font-weight:600;padding:4px 10px;cursor:pointer;min-height:28px;}
+.note-actions button.danger{color:var(--red,#c0392b);}
+.note-actions .ttag{cursor:pointer;}
 .note-del{position:absolute;top:8px;right:8px;opacity:0;transition:opacity .2s;background:none;border:none;cursor:pointer;color:var(--text-dim);font-size:13px;}
 .note-card:hover .note-del{opacity:1;}
 /* RIGHT */
@@ -695,7 +705,8 @@ Ex.: &quot;Pagar imposto amanhã às 10h&quot;" onkeydown="handleKey(event)"></t
         <button type="button" class="qchip" onclick="insertChip('nota')"><svg class="i"><use href="#i-note"/></svg>Nota</button>
         <button type="button" class="qchip" onclick="insertChip('ideia')"><svg class="i"><use href="#i-bulb"/></svg>Ideia</button>
         <button type="button" class="qchip qchip-casa" onclick="insertChip('comprar')" style="display:none;"><svg class="i"><use href="#i-cart"/></svg>Comprar</button>
-        <button type="button" class="qchip" onclick="insertChip('amanha')"><svg class="i"><use href="#i-cal"/></svg>Amanhã</button>
+        <button type="button" class="qchip" onclick="insertChip('agendar')"><svg class="i"><use href="#i-cal"/></svg>Agendar</button>
+        <button type="button" class="qchip" onclick="insertChip('amanha')"><svg class="i"><use href="#i-today"/></svg>Amanhã</button>
       </div>
       <div class="share-row">
         <label class="share-toggle" onclick="toggleShare()">
@@ -712,17 +723,15 @@ Ex.: &quot;Pagar imposto amanhã às 10h&quot;" onkeydown="handleKey(event)"></t
       <div class="tab" data-tab="casa" onclick="switchTab('casa')" style="display:none;"><svg class="i"><use href="#i-home"/></svg> <span class="tab-lbl">Casa</span><span class="tab-badge" id="bdgC">0</span></div>
       <div class="tab" data-tab="routines" onclick="switchTab(&#39;routines&#39;)"><svg class="i"><use href="#i-repeat"/></svg> <span class="tab-lbl">Rotinas</span></div>
       <div class="tab tab-extra" data-tab="compras" onclick="switchTab('compras')" style="display:none;"><svg class="i"><use href="#i-cart"/></svg> <span class="tab-lbl">Compras</span><span class="tab-badge" id="bdgS">0</span></div>
-      <div class="tab tab-extra" data-tab="notes" onclick="switchTab(&#39;notes&#39;)"><svg class="i"><use href="#i-note"/></svg> <span class="tab-lbl">Notas</span></div>
+      <div class="tab tab-extra" data-tab="notes" onclick="switchTab(&#39;notes&#39;)"><svg class="i"><use href="#i-note"/></svg> <span class="tab-lbl">Notas</span><span class="tab-badge" id="bdgI">0</span></div>
       <div class="tab tab-extra" data-tab="week" onclick="switchTab(&#39;week&#39;)"><svg class="i"><use href="#i-cal"/></svg> <span class="tab-lbl">Semana</span></div>
-      <div class="tab tab-extra" data-tab="ideias" onclick="switchTab('ideias')"><svg class="i"><use href="#i-bulb"/></svg> <span class="tab-lbl">Ideias</span><span class="tab-badge" id="bdgI">0</span></div>
       <button class="tab-mic-inline" id="fabMic" onclick="focusAndMic()" title="Falar tarefa" style="display:none;">🎤</button>
       <div class="tab tab-mais" id="tabMais" onclick="toggleMaisMenu()"><svg class="i"><use href="#i-menu"/></svg> <span class="tab-lbl">Mais</span></div>
     </div>
     <div class="mais-menu" id="maisMenu">
       <div class="mais-item" data-mais="compras" onclick="switchTab('compras');closeMaisMenu()" style="display:none;"><svg class="i"><use href="#i-cart"/></svg>Compras <span class="mais-n" id="maisNS"></span></div>
       <div class="mais-item" onclick="switchTab(&#39;week&#39;);closeMaisMenu()"><svg class="i"><use href="#i-cal"/></svg>Semana</div>
-      <div class="mais-item" onclick="switchTab(&#39;notes&#39;);closeMaisMenu()"><svg class="i"><use href="#i-note"/></svg>Notas</div>
-      <div class="mais-item" onclick="switchTab('ideias');closeMaisMenu()"><svg class="i"><use href="#i-bulb"/></svg>Ideias <span class="mais-n" id="maisNI"></span></div>
+      <div class="mais-item" onclick="switchTab(&#39;notes&#39;);closeMaisMenu()"><svg class="i"><use href="#i-note"/></svg>Notas e ideias <span class="mais-n" id="maisNI"></span></div>
       <div class="mais-item" onclick="openGroupModal();closeMaisMenu()"><svg class="i"><use href="#i-heart"/></svg>Partilha</div>
       <div class="mais-item" onclick="openReport();closeMaisMenu()"><svg class="i"><use href="#i-chart"/></svg>Relatório</div>
       <div class="mais-item" onclick="openOnboarding(true);closeMaisMenu()"><svg class="i"><use href="#i-sparkle"/></svg>Como funciona</div>
@@ -742,6 +751,18 @@ Ex.: &quot;Pagar imposto amanhã às 10h&quot;" onkeydown="handleKey(event)"></t
       <div id="weekEvents"></div>
     </div>
     <div class="tab-content" id="tab-notes">
+      <input id="notesSearch" type="search" class="notes-search" placeholder="Pesquisar nas notas e ideias…" autocomplete="off" oninput="notesQuery=this.value;renderNotes()">
+      <div class="filter-row" id="notesTypeRow">
+        <button class="filter-btn active" data-nt="all" onclick="setNotesType('all')">Todas</button>
+        <button class="filter-btn" data-nt="note" onclick="setNotesType('note')">📝 Notas</button>
+        <button class="filter-btn" data-nt="idea" onclick="setNotesType('idea')">💡 Ideias</button>
+      </div>
+      <div class="filter-row" id="ideaFilterRow" style="display:none;">
+        <button class="filter-btn active" data-if="all" onclick="setIdeaFilter('all')">Todas</button>
+        <button class="filter-btn" data-if="pendente" onclick="setIdeaFilter('pendente')">Por tratar</button>
+        <button class="filter-btn" data-if="andamento" onclick="setIdeaFilter('andamento')">Em curso</button>
+        <button class="filter-btn" data-if="feita" onclick="setIdeaFilter('feita')">Feitas</button>
+      </div>
       <div id="noteList"></div>
     </div>
     <div class="tab-content" id="tab-routines">
@@ -751,17 +772,6 @@ Ex.: &quot;Pagar imposto amanhã às 10h&quot;" onkeydown="handleKey(event)"></t
       </div>
       <div id="routineList"></div>
     </div>
-<div class="tab-content" id="tab-ideias">        
-  <p style="font-size:12px;color:var(--text-muted);line-height:1.6;margin-bottom:12px;">Caixa de despejo de ideias — fale ou digite <strong>"Ideia: …"</strong> no campo lá em cima, a qualquer momento, e ela cai aqui pra você tratar depois, com calma.</p>
-  <div class="filter-row" id="ideaFilterRow">
-    <button class="filter-btn active" data-if="all" onclick="setIdeaFilter('all')">Todas</button>
-    <button class="filter-btn" data-if="pendente" onclick="setIdeaFilter('pendente')">Por tratar</button>
-    <button class="filter-btn" data-if="andamento" onclick="setIdeaFilter('andamento')">Em curso</button>
-    <button class="filter-btn" data-if="feita" onclick="setIdeaFilter('feita')">Feitas</button>
-  </div>
-  <div id="ideaList">
-  </div>
-</div>
 <div class="tab-content" id="tab-casa">
   <div id="casaContent"></div>
 </div>
@@ -816,6 +826,23 @@ Ex.: &quot;Pagar imposto amanhã às 10h&quot;" onkeydown="handleKey(event)"></t
   </div>
 </div>
 <!-- EDIT TASK MODAL -->
+<div class="modal-ov" id="noteEditModal">
+  <div class="modal-box">
+    <h2 id="noteEditTitle">✏️ Editar</h2>
+    <div class="rep-sec">
+      <textarea id="noteEditText" style="width:100%;min-height:120px;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:14px;padding:10px;resize:vertical;"></textarea>
+    </div>
+    <div class="rep-sec">
+      <h3>Tipo</h3>
+      <div class="filter-row" id="noteEditKind" style="margin-bottom:0;">
+        <button class="filter-btn" data-k="note" onclick="setNoteEditKind('note')">📝 Nota (informação a guardar)</button>
+        <button class="filter-btn" data-k="idea" onclick="setNoteEditKind('idea')">💡 Ideia (para desenvolver)</button>
+      </div>
+    </div>
+    <button class="close-btn" style="background:var(--gold);color:var(--bg);border-color:var(--gold);" onclick="saveNoteEdit()">Guardar</button>
+    <button class="close-btn" onclick="closeNoteEdit()">Cancelar</button>
+  </div>
+</div>
 <div class="modal-ov" id="editTaskModal">
   <div class="modal-box">
     <h2>✏️ Editar tarefa</h2>
@@ -1356,8 +1383,8 @@ async function saveNote(note){
     idea.status=next;
     await saveIdea(idea);
   }
-  async function setIdeaFilter(f){ideaFilter=f;document.querySelectorAll('#ideaFilterRow .filter-btn').forEach(function(b){b.classList.toggle('active',b.getAttribute('data-if')===f);});renderIdeas();}
-    function renderIdeas(){var el=document.getElementById('ideaList');if(!el)return;var list=ideas;if(ideaFilter!=='all'){list=list.filter(function(i){return(i.status||'pendente')===ideaFilter;});}if(!list.length){el.innerHTML='<div class="empty-state"><div class="icon">💡</div>Nenhuma ideia por aqui ainda<br><small style="font-size:11px;margin-top:6px;display:block;">Comece com "Ideia: ..."</small></div>';return;}var cls={pendente:'tu',andamento:'tt',feita:'tg'};var lbl={pendente:'Por tratar',andamento:'Em curso',feita:'Feita'};el.innerHTML=list.map(function(i){var st=i.status||'pendente';var iid=String(i.id).replace(/'/g,'');var strike=st==='feita'?'text-decoration:line-through;color:var(--text-muted);':'';var chk=st==='feita'?'background:var(--green);border-color:var(--green);color:#fff;':(st==='andamento'?'border-color:var(--blue);color:var(--blue);':'');return '<div class="task-item'+(st==='feita'?' done':'')+'"><div class="task-check" style="'+chk+'" onclick="cycleIdeaStatus(\''+iid+'\')" title="Toque para mudar o estado">'+(st==='feita'?'✓':(st==='andamento'?'◐':''))+'</div><div style="flex:1;min-width:0;"><div class="task-text" style="'+strike+'">'+esc(i.text||'')+'</div><div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;"><span class="ttag '+cls[st]+'" style="cursor:pointer;" onclick="cycleIdeaStatus(\''+iid+'\')">'+lbl[st]+'</span></div></div><div class="task-actions"><span onclick="removeIdea(\''+iid+'\')" style="cursor:pointer;opacity:.6;padding:4px;">🗑️</span></div></div>';}).join('');}
+  async function setIdeaFilter(f){ideaFilter=f;document.querySelectorAll('#ideaFilterRow .filter-btn').forEach(function(b){b.classList.toggle('active',b.getAttribute('data-if')===f);});renderNotes();}
+    function renderIdeas(){renderNotes();}
 async function removeNote(id){
   if(!window.fbSave)return;
   await window.fbDelete(`users/${cu}/notes/${id}`);
@@ -2623,12 +2650,14 @@ async function createCalEv(title,dateStr,timeStr,desc=''){
   if(!tk){notify('Conecte o Google Calendar para criar eventos.','info');return false;}
   try{
     let start,end;
+    const nextDay=ds=>{const[y,m,d]=ds.split('-').map(Number);return ymdLocal(new Date(y,m-1,d+1));};
     if(dateStr&&timeStr){
+      const endT=addH(timeStr);
       start={dateTime:`${dateStr}T${timeStr}:00`,timeZone:'Europe/Lisbon'};
-      end={dateTime:`${dateStr}T${addH(timeStr)}:00`,timeZone:'Europe/Lisbon'};
+      end={dateTime:`${endT<timeStr?nextDay(dateStr):dateStr}T${endT}:00`,timeZone:'Europe/Lisbon'};
     }else{
-      const d=dateStr||new Date().toISOString().split('T')[0];
-      start={date:d};end={date:d};
+      const d=dateStr||ymdLocal(new Date());
+      start={date:d};end={date:nextDay(d)};
     }
     const body={summary:title,description:desc,start,end};
     const r=await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events',{
@@ -2701,6 +2730,7 @@ async function processInput(){
     if(parsed.type==='event'){
       document.getElementById('thinkMsg').textContent='Criando no Google Calendar…';
       const ok=await createCalEv(parsed.title,parsed.date,parsed.time,parsed.description||'');
+      if(!ok&&parsed.schedule)parsed.response='Não foi possível pôr no Google Calendar — ficou guardado como tarefa. Ligue o Google e tente de novo.';
       if(!ok){
         const ev={id:Date.now().toString(),title:parsed.title,description:parsed.description,date:parsed.date,time:parsed.time,gcal:false,owner:cu,type:'event',shared:false,done:false,area:currentArea||null,createdAt:new Date().toISOString()};
         await saveTask(ev);
@@ -2715,7 +2745,7 @@ async function processInput(){
       const note={id:Date.now().toString(),text:parsed.title+(parsed.description?'\n'+parsed.description:''),owner:cu,area:currentArea||null,createdAt:new Date().toISOString()};
       await saveNote(note);
       notify('📝 Nota salva!','success');
-      switchTab('notes');
+      switchTab('notes');setNotesType('all');
     }
     else if(parsed.type==='buy'){
       if(!casaMember){notify('A lista de compras é da Casa — esta conta não faz parte de nenhuma.','error');}
@@ -2753,7 +2783,10 @@ function parseInput(inp, today){
   const low=inp.toLowerCase().trim();
   const todayStr=today.toISOString().split('T')[0];
   // ── Detect type ──
-  const isBuy=/^(comprar|compras?|lista de compras)\b[:\-–—,]?\s*/i.test(low);
+  // «Agendar: …» (atalho) ou «Marcar: …» → vai direto para o Google Calendar
+  const SCHED_RE=/^(?:(?:agendar|agenda)(?![\p{L}\p{N}_])[:\-–—,]?|marcar\s*:)\s*/iu;
+  const isSchedule=SCHED_RE.test(low);
+  const isBuy=!isSchedule&&/^(comprar|compras?|lista de compras)\b[:\-–—,]?\s*/i.test(low);
   const isIdea=!isBuy&&/^(ideia|idéia)\b[:\-–—,]?\s*/i.test(low);
   const isNote=!isIdea&&!isBuy&&/^(nota:|anotação:|anota[çc]ao:|escrever que|lembrar de escrever)/i.test(low);
   const isEvent=new RegExp(WB+'(reunião|meeting|consulta|compromisso|almoço|jantar|café|call|ligação|entrevista|apresentação|voo|chegada|partida|aniversário)'+WE,'iu').test(low)
@@ -2815,6 +2848,7 @@ function parseInput(inp, today){
   }
   // ── Clean title ──
     let title=inp
+          .replace(SCHED_RE,'')
           .replace(/^(comprar|compras?|lista de compras)\b[:\-–—,]?\s*/i,'')
           .replace(/^(ideia|idéia)\b[:\-–—,]?\s*/i,'')
     .replace(/^(nota:|anotação:|anota[çc]ao:)\s*/i,'')
@@ -2824,17 +2858,26 @@ function parseInput(inp, today){
     .replace(date&&dmDateText?new RegExp('(?:'+WB+'dia\\s+)?'+dmDateText.replace(/[.*+?^${}()|[\]\\\/]/g,'\\$&'),'iu'):'\u0000','')
     .replace(/\s{2,}/g,' ').trim();
   if(!title)title=inp.trim();
+  // Agendar sem data: hoje (ou amanhã, se a hora indicada já passou)
+  if(isSchedule&&!date){
+    const nowM=today.getHours()*60+today.getMinutes();
+    const d=new Date(today.getFullYear(),today.getMonth(),today.getDate());
+    if(time){const[hh,mm]=time.split(':').map(Number);if(hh*60+mm<=nowM)d.setDate(d.getDate()+1);}
+    date=ymdLocal(d);
+  }
   // ── Response ──
   const dateLabel=date?` para ${fd(date)}`:'';
   const timeLabel=time?` às ${time}`:'';
   let response='';
-  if(isBuy)response=`"${title}" acrescentado à lista de compras! 🛒`;
+  if(isSchedule)response=`📅 "${title}" no Google Calendar${dateLabel}${time?timeLabel:' (dia todo)'}.`;
+  else if(isBuy)response=`"${title}" acrescentado à lista de compras! 🛒`;
   else if(isIdea)response=`Ideia guardada na Caixa de Ideias! 💡`;
     else if(isNote)response=`Nota salva! ✏️`;
   else if(isEvent)response=`Compromisso "${title}" agendado${dateLabel}${timeLabel}. ✅`;
   else response=`Tarefa "${title}" adicionada${dateLabel}. ✅`;
   return{
-    type:  isBuy?'buy':isIdea?'idea':isNote?'note': isEvent?'event':'task',
+    type:  isSchedule?'event':isBuy?'buy':isIdea?'idea':isNote?'note': isEvent?'event':'task',
+    schedule:isSchedule,
     title,
     description:null,
     urgency: isUrgent?'urgent':'normal',
@@ -3562,15 +3605,102 @@ async function cancelReminder(){
 }
 // ── NOTES ────────────────────────────────────────
 async function deleteNote(id){await removeNote(String(id));}
+// ── NOTAS E IDEIAS (uma só aba desde 30/11/2026) ─────────────
+// Nota = informação a guardar (sem ação). Ideia = algo para desenvolver
+// (estado + «→ Tarefa»). Os dados continuam em users/{uid}/notes e /ideas.
+let notesType='all',notesQuery='',noteEdit=null,noteDelArm=null;
+function setNotesType(t){
+  notesType=t;
+  document.querySelectorAll('#notesTypeRow .filter-btn').forEach(b=>b.classList.toggle('active',b.getAttribute('data-nt')===t));
+  const r=document.getElementById('ideaFilterRow');if(r)r.style.display=t==='idea'?'':'none';
+  if(t!=='idea')ideaFilter='all';
+  renderNotes();
+}
+function notesItems(){
+  const q=String(notesQuery||'').trim().toLowerCase();
+  let items=[];
+  if(notesType!=='idea')items=items.concat((notes||[]).map(n=>({kind:'note',o:n})));
+  if(notesType!=='note')items=items.concat((ideas||[]).filter(i=>notesType!=='idea'||ideaFilter==='all'||(i.status||'pendente')===ideaFilter).map(i=>({kind:'idea',o:i})));
+  if(q)items=items.filter(x=>String(x.o.text||'').toLowerCase().includes(q));
+  return items.sort((a,b)=>(!!b.o.pinned-!!a.o.pinned)||String(b.o.createdAt||'').localeCompare(String(a.o.createdAt||'')));
+}
 function renderNotes(){
-  const el=document.getElementById('noteList');
-  if(!notes.length){el.innerHTML=`<div class="empty-state"><div class="icon">📝</div>Nenhuma nota ainda<br><small style="font-size:11px;margin-top:6px;display:block;">Comece com "Nota: …"</small></div>`;return;}
-  el.innerHTML=notes.map(n=>`
-    <div class="note-card">
-      <div class="note-text">${esc(n.text||'')}</div>
-      <div class="note-meta">${fd2(n.createdAt)} · ${USERS[n.owner]?.name||'?'}</div>
-      <button class="note-del" onclick="deleteNote(${jsa(n.id)})">✕</button>
-    </div>`).join('');
+  const el=document.getElementById('noteList');if(!el)return;
+  const pend=(ideas||[]).filter(i=>(i.status||'pendente')!=='feita').length;
+  const bd=document.getElementById('bdgI');if(bd)bd.textContent=pend;
+  const items=notesItems();
+  if(!items.length){
+    const msg=notesQuery?'Nada encontrado':notesType==='idea'?'Nenhuma ideia por aqui ainda':notesType==='note'?'Nenhuma nota ainda':'Nenhuma nota ou ideia ainda';
+    el.innerHTML=`<div class="empty-state"><div class="icon">${notesType==='idea'?'💡':'📝'}</div>${msg}<br><small style="font-size:11px;margin-top:6px;display:block;">Use os atalhos «Nota» e «Ideia» lá em cima</small></div>`;return;
+  }
+  const cls={pendente:'tu',andamento:'tt',feita:'tg'},lbl={pendente:'Por tratar',andamento:'Em curso',feita:'Feita'};
+  el.innerHTML=items.map(({kind,o})=>{
+    const id=jsa(o.id),k=jsa(kind),st=o.status||'pendente';
+    const done=kind==='idea'&&st==='feita';
+    const armed=noteDelArm===`${kind}:${o.id}`;
+    return `<div class="note-card${o.pinned?' pinned':''}">
+      <div class="note-head">${kind==='idea'?'💡 Ideia':'📝 Nota'}${o.pinned?'<span class="pin">📌 Fixada</span>':''}</div>
+      <div class="note-text clickable${done?' done':''}" onclick="openNoteEdit(${k},${id})" title="Toque para editar">${esc(o.text||'')}</div>
+      <div class="note-meta">${fd2(o.createdAt)}${o.editedAt?' · editada '+fd2(o.editedAt):''}${o.taskId?' · ✅ virou tarefa':''}</div>
+      <div class="note-actions">
+        ${kind==='idea'?`<span class="ttag ${cls[st]}" onclick="cycleIdeaStatus(${id})" title="Toque para mudar o estado">${lbl[st]}</span><button onclick="ideaToTask(${id})">→ Tarefa</button>`:''}
+        <button onclick="togglePinItem(${k},${id})">${o.pinned?'Desafixar':'📌 Fixar'}</button>
+        <button onclick="openNoteEdit(${k},${id})">✏️ Editar</button>
+        <button class="danger" onclick="deleteNoteItem(${k},${id})">${armed?'Apagar mesmo?':'🗑️'}</button>
+      </div>
+    </div>`;}).join('');
+}
+function findNoteItem(kind,id){return(kind==='idea'?ideas:notes).find(x=>String(x.id)===String(id));}
+async function togglePinItem(kind,id){
+  const o=findNoteItem(kind,id);if(!o)return;
+  o.pinned=!o.pinned;
+  await(kind==='idea'?saveIdea(o):saveNote(o));
+  renderNotes();hapticTap('light');
+}
+async function deleteNoteItem(kind,id){
+  const key=`${kind}:${id}`;
+  if(noteDelArm!==key){noteDelArm=key;renderNotes();setTimeout(()=>{if(noteDelArm===key){noteDelArm=null;renderNotes();}},3500);return;}
+  noteDelArm=null;
+  await(kind==='idea'?removeIdea(String(id)):removeNote(String(id)));
+  notify(kind==='idea'?'Ideia apagada':'Nota apagada','info');
+}
+async function ideaToTask(id){
+  const i=findNoteItem('idea',id);if(!i)return;
+  const task={id:Date.now().toString(),text:String(i.text||'').slice(0,500),description:null,urgency:'normal',priority:'media',inProgress:false,date:null,done:false,shared:false,owner:cu,assignedTo:null,projectId:null,area:i.area||currentArea||null,createdAt:new Date().toISOString(),fromIdea:String(i.id)};
+  await saveTask(task);
+  i.status=i.status==='feita'?'feita':'andamento';i.taskId=task.id;
+  await saveIdea(i);
+  notify('✅ Tarefa criada a partir da ideia (está em Tarefas)','success');
+}
+function setNoteEditKind(k){
+  if(noteEdit)noteEdit.newKind=k;
+  document.querySelectorAll('#noteEditKind .filter-btn').forEach(b=>b.classList.toggle('active',b.getAttribute('data-k')===k));
+}
+function openNoteEdit(kind,id){
+  const o=findNoteItem(kind,id);if(!o)return;
+  noteEdit={kind,id:String(id),newKind:kind};
+  document.getElementById('noteEditTitle').textContent=kind==='idea'?'✏️ Editar ideia':'✏️ Editar nota';
+  document.getElementById('noteEditText').value=o.text||'';
+  setNoteEditKind(kind);
+  document.getElementById('noteEditModal').classList.add('open');
+}
+function closeNoteEdit(){noteEdit=null;document.getElementById('noteEditModal').classList.remove('open');}
+async function saveNoteEdit(){
+  if(!noteEdit)return;
+  const o=findNoteItem(noteEdit.kind,noteEdit.id);
+  const txt=document.getElementById('noteEditText').value.trim();
+  if(!o||!txt){notify('O texto não pode ficar vazio.','error');return;}
+  const upd={...o,text:txt.slice(0,5000),editedAt:new Date().toISOString()};
+  delete upd.updatedAt;
+  if(noteEdit.newKind===noteEdit.kind){
+    await(noteEdit.kind==='idea'?saveIdea(upd):saveNote(upd));
+  }else if(noteEdit.newKind==='idea'){
+    await saveIdea({...upd,status:'pendente'});await removeNote(noteEdit.id);
+  }else{
+    const n={...upd};delete n.status;delete n.taskId;
+    await saveNote(n);await removeIdea(noteEdit.id);
+  }
+  closeNoteEdit();notify('Guardado ✓','success');
 }
 // ── ROUTINES (recurring habits) ───────────────────
 function openNewRoutine(){
@@ -4529,7 +4659,7 @@ function renderShopping(){
 // anterior, pela ordem abaixo (só as abas visíveis — Casa é ignorada para
 // quem não é membro). Não dispara quando o gesto começa num campo de texto,
 // quando é mais vertical do que horizontal (scroll normal) ou é muito curto.
-const SWIPE_ORDER=['hoje','tasks','casa','routines','compras','notes','week','ideias'];
+const SWIPE_ORDER=['hoje','tasks','casa','routines','compras','notes','week'];
 function swipeTabs(){
   return SWIPE_ORDER.filter(t=>{const el=document.querySelector(`.tab[data-tab="${t}"]`);return el&&el.style.display!=='none';});
 }
@@ -4626,6 +4756,7 @@ function toggleTheme(){applyTheme(!isDark);savePrefs();}
 function applyTheme(dark){isDark=dark;document.documentElement.setAttribute('data-theme',dark?'dark':'light');var m=document.querySelector('meta[name=theme-color]');if(m)m.content=dark?'#0b0f19':'#f4f5f8';document.getElementById('themeBtn').innerHTML=ico(dark?'moon':'sun');}
 // ── UI ───────────────────────────────────────────
 function switchTab(tab){
+  if(tab==='ideias'){tab='notes';try{setNotesType('idea');}catch(e){}}
   document.querySelectorAll('.tab[data-tab]').forEach(t=>t.classList.toggle('active',t.dataset.tab===tab));
   // Barra inferior rolável: trazer a aba ativa para o centro
   try{const at=document.querySelector(`.tab[data-tab="${tab}"]`);if(at&&window.innerWidth<=680)at.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});}catch(e){}
@@ -4639,7 +4770,7 @@ function switchTab(tab){
   if(tab==='hoje')renderHoje();
   if(tab==='week')renderWeek();
   if(tab==='routines')renderRoutines();
-  if(tab==='ideias')renderIdeas();
+  if(tab==='notes')renderNotes();
   if(tab==='casa')renderCasa();
   if(tab==='compras')renderShopping();
 }
@@ -4953,12 +5084,12 @@ function renderTopGreeting(){
 function insertChip(kind){
   const ta=document.getElementById('userInput');if(!ta)return;
   let v=ta.value||'';
-  const strip=v.replace(/^\s*(nota|ideia|idéia|comprar)\s*[:\-–—,]\s*/i,'');
+  const strip=v.replace(/^\s*(nota|ideia|idéia|comprar|agendar|agenda|marcar)\s*[:\-–—,]\s*/i,'');
   if(kind==='amanha'){
     if(!/(^|\s)amanh[ãa](\s|$)/i.test(v))v=(v.trim()?v.trim()+' ':'')+'amanhã';
     ta.value=v;
   }else{
-    const pre={nota:'Nota: ',ideia:'Ideia: ',comprar:'Comprar: '}[kind];
+    const pre={nota:'Nota: ',ideia:'Ideia: ',comprar:'Comprar: ',agendar:'Agendar: '}[kind];
     ta.value=pre+strip;
   }
   ta.focus();
