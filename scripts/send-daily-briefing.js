@@ -114,7 +114,7 @@ async function buildBriefing(uid, dateStr, dow, email) {
     const snap = await db.collection(path).get();
     snap.forEach((doc) => {
       const t = doc.data();
-      if (!t.done) pending.push(t);
+      if (!t.done && !t.sentTo) pending.push(t); // enviadas ao Setoriza saem do briefing
     });
   }
   const urgentCount = pending.filter((t) => t.urgency === 'urgent').length;
