@@ -1168,7 +1168,7 @@ function renderLoginDebug(){
 // STATE
 let cu=null,gToken=null,gProfile=null;
 let pendingRefreshToken=null;
-let tasks=[],gcalEvs=[],notes=[];
+let tasks=[],sentTasks=[],gcalEvs=[],notes=[];
 let gcalInfo={calendars:[],needsReconnect:false,failed:[],account:''}; // ver fetchCal()
 let filter='all',shareMode=false,isDark=false,selectedDay=null;
 const AREAS={deus:{label:'Deus',emoji:'🙏'},pessoal:{label:'Pessoal',emoji:'👤'},familia:{label:'Família',emoji:'👨‍👩‍👧'},financas:{label:'Finanças',emoji:'💰'},negocios:{label:'Negócios',emoji:'💼'}};
@@ -1179,7 +1179,7 @@ function priorityDef(p){return PRIORITIES[p]||PRIORITIES.media;}
 // binário) continua sendo salvo em paralelo só pra nada mais no app quebrar
 // — sempre derivado de priority a partir daqui pra frente.
 function taskPriority(t){return t.priority||(t.urgency==='urgent'?'urgente':'media');}
-function taskStatus(t){return t.done?'concluida':(t.inProgress?'andamento':'pendente');}
+function taskStatus(t){return t.sentTo==='setoriza'?'enviada':(t.done?'concluida':(t.inProgress?'andamento':'pendente'));}
 // Outras identidades do meu grupo de partilha (para "atribuir a").
 function partnerKeys(){return myGroup?Object.keys(myGroup.members||{}).filter(k=>k!==cu):[];}
 // Which of the 5 default areas this person actually wants to see. Used to
@@ -1432,7 +1432,11 @@ function startListeners(){
   fbUnsubShared=null;fbUnsubIdeas=null;
   let myTasks=[],sharedTasks=[];
   const mergeTasks=()=>{
-    tasks=[...myTasks,...sharedTasks].sort((a,b)=>((b.createdAt||'')>(a.createdAt||''))?1:-1);
+    const all=[...myTasks,...sharedTasks].sort((a,b)=>((b.createdAt||'')>(a.createdAt||''))?1:-1);
+    // Enviadas ao Setoriza saem do fluxo (contagens, Hoje, lembretes) mas não se apagam:
+    // ficam em sentTasks, visíveis no filtro «📤 Enviadas».
+    sentTasks=all.filter(t=>t.sentTo==='setoriza');
+    tasks=all.filter(t=>t.sentTo!=='setoriza');
     renderTasks();updateStats();renderShared();renderHoje();
     document.getElementById('fbDot').classList.add('on');
     document.getElementById('fbLbl').textContent='';
@@ -3470,7 +3474,7 @@ function renderTasks(){
   const el=document.getElementById('taskList');
   const tfb=document.getElementById('tasksFilterBtn');
   if(tfb)tfb.classList.toggle('active',advFiltersActive());
-  let f=tasks;
+  let f=advFilters.status==='enviada'?sentTasks:tasks;
   if(filter==='mine')f=tasks.filter(t=>!t.shared&&t.owner===cu);
   if(filter==='shared')f=tasks.filter(t=>t.shared);
   if(filter==='urgent')f=tasks.filter(t=>taskPriority(t)==='urgente'&&!t.done);
@@ -3514,6 +3518,7 @@ function taskHTML(t){
         ${status==='andamento'?`<span class="ttag" style="color:var(--blue);background:rgba(90,126,160,.15);">◐ Em andamento</span>`:''}
         ${proj?`<span class="ttag" style="color:var(--text-muted);background:rgba(255,255,255,.06);">📁 ${esc(proj.name)}</span>`:''}
         ${areaTag(t.area)}
+        ${t.sentTo==='setoriza'?`<span class="ttag" style="color:var(--blue);background:rgba(90,126,160,.15);">📤 no Setoriza${t.sentAt?' · '+esc(new Date(t.sentAt).toLocaleDateString('pt-PT')):''}</span>`:''}
         ${other?`<span style="font-size:10px;color:var(--text-dim)">por ${other}</span>`:''}
         ${assignee?`<span style="font-size:10px;color:var(--gold-dim)">→ ${esc(assignee)}</span>`:''}
         ${t.done&&t.doneBy?`<span style="font-size:10px;color:var(--green)">✓ ${USERS[t.doneBy]?.name||t.doneBy}</span>`:''}
@@ -3526,10 +3531,47 @@ function taskHTML(t){
         <div class="tmenu-item" style="${isReminderOverdue(t)?'color:var(--red);':hasActiveReminder(t)?'color:var(--gold);':''}" onclick="openReminderModal(${jsa(tid)});closeAllTaskMenus()">${hasActiveReminder(t)?'⏰ Lembrete agendado':'🔔 Agendar lembrete'}</div>
         ${!t.done&&canDel?`<div class="tmenu-item" onclick="openSnooze(${jsa(tid)});closeAllTaskMenus()">📅 Adiar…</div>`:''}
         ${canDel?`<div class="tmenu-item" onclick="openEditTask(${jsa(tid)});closeAllTaskMenus()">✏️ Editar</div>`:''}
+        ${canDel&&!t.done&&!t.sentTo?`<div class="tmenu-item" onclick="sendToSetoriza(${jsa(tid)});closeAllTaskMenus()">📤 Enviar ao Setoriza</div>`:''}
+        ${canDel&&t.sentTo==='setoriza'?`<div class="tmenu-item" onclick="sendToSetoriza(${jsa(tid)},true);closeAllTaskMenus()">📤 Abrir de novo no Setoriza</div><div class="tmenu-item" onclick="unsendFromSetoriza(${jsa(tid)});closeAllTaskMenus()">↩️ Trazer de volta ao AP</div>`:''}
         ${canDel?`<div class="tmenu-item danger" onclick="deleteTask(${jsa(tid)});closeAllTaskMenus()">✕ Excluir</div>`:''}
       </div>
     </div>
   </div>`;
+}
+// ── ENVIAR AO SETORIZA (manual) ────
+// O AP não grava no Setoriza: abre setoriza.pt/ap com a tarefa no fragmento (#…),
+// que nunca sai do aparelho; quem grava é o próprio Setoriza, com o login e as regras dele.
+// Destino fixo: aba «📥 Entrada AP» do escritório TOC SMART (remanejar lá depois).
+const SETORIZA_URL='https://www.setoriza.pt/ap';
+function apToSetorizaPayload(t){
+  const prio={urgente:'alta',alta:'alta',media:'media',baixa:'baixa'}[taskPriority(t)]||'media';
+  const proj=t.projectId?projects.find(p=>p.id===t.projectId):null;
+  const extra=[t.area?`Área no AP: ${t.area}`:'',proj?`Projeto no AP: ${proj.name}`:'',`Enviada do Assistente em ${new Date().toLocaleDateString('pt-PT')}`].filter(Boolean).join('\n');
+  return{v:1,src:'ap',ref:String(t.id),title:String(t.text||'').slice(0,200),description:extra,due_date:/^\d{4}-\d{2}-\d{2}$/.test(t.date||'')?t.date:null,priority:prio};
+}
+function b64urlText(str){return btoa(unescape(encodeURIComponent(str))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+async function openSetorizaUrl(url){
+  const browser=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Browser;
+  if(browser&&isNativeApp()){try{await browser.open({url});return;}catch(e){}}
+  window.open(url,'_blank','noopener');
+}
+async function sendToSetoriza(id,again){
+  const t=tasks.find(x=>String(x.id)===String(id))||sentTasks.find(x=>String(x.id)===String(id));
+  if(!t)return;
+  if(t.shared&&t.owner!==cu){notify('Só quem criou pode enviar.','error');return;}
+  const url=`${SETORIZA_URL}#d=${b64urlText(JSON.stringify(apToSetorizaPayload(t)))}`;
+  // Abre já (dentro do gesto do utilizador, para o browser não bloquear) e depois marca
+  openSetorizaUrl(url);
+  if(again)return;
+  t.sentTo='setoriza';t.sentAt=new Date().toISOString();t.inProgress=false;
+  try{await saveTask(t);notify('📤 Enviada ao Setoriza — confirma lá em «Guardar». Fica em Filtros → Enviadas.','success');}
+  catch(e){notify('Não foi possível marcar: '+(e.code||e.message),'error');}
+}
+async function unsendFromSetoriza(id){
+  const t=sentTasks.find(x=>String(x.id)===String(id));if(!t)return;
+  delete t.sentTo;delete t.sentAt;
+  try{await saveTask({...t,sentTo:null,sentAt:null});notify('↩️ De volta à lista do AP','success');}
+  catch(e){notify('Erro: '+(e.code||e.message),'error');}
 }
 // ── LEMBRETES COM ALARME (notificação local, iOS nativo) ────
 // Usa o plugin @capacitor/local-notifications: agenda uma notificação real
@@ -5088,7 +5130,7 @@ function renderFiltersSheet(){
     <button class="fseg-btn${df.visao==='all'?' sel':''}" onclick="setDraftFilter('visao','all')">Todas</button>
     <button class="fseg-btn${df.visao==='mine'?' sel':''}" onclick="setDraftFilter('visao','mine')">Minhas</button>
     ${showAssigned?`<button class="fseg-btn${df.visao==='assigned'?' sel':''}" onclick="setDraftFilter('visao','assigned')">Atribuídas a mim</button>`:''}`;
-  const statusRows=[['all','📚','Todas'],['pendente','○','Pendentes'],['andamento','◐','Em andamento'],['concluida','✓','Concluídas']]
+  const statusRows=[['all','📚','Todas'],['pendente','○','Pendentes'],['andamento','◐','Em andamento'],['concluida','✓','Concluídas'],['enviada','📤','Enviadas ao Setoriza']]
     .map(([v,ic,lbl])=>fOptRow(df.status===v,ic,lbl,`setDraftFilter('status','${v}')`)).join('');
   const prioRows=[['all','🏳️','Todas',''],['urgente','🚩','Urgente','var(--red)'],['alta','🚩','Alta','#e08a3c'],['media','🚩','Média','#d6c24c'],['baixa','🚩','Baixa','var(--green)']]
     .map(([v,ic,lbl,c])=>fOptRow(df.priority===v,ic,lbl,`setDraftFilter('priority','${v}')`,c)).join('');
