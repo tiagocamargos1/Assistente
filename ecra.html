@@ -213,7 +213,7 @@ function renderWho(){
 }
 // Casa+: «quando necessário» só aparece quando escolhida para o dia (extras); «dias da semana» só nesses dias.
 function scheduled(t){ const k=t.kind||'daily'; if(k==='asneeded')return false; if(k==='weekdays')return Array.isArray(t.days)&&t.days.includes(new Date().getDay()); return true; }
-function whoName(t){ const w=String(((day&&day.who)||{})[t.id]!==undefined?day.who[t.id]:(t.who||'')).toLowerCase(); if(!w)return ''; const m=Object.values((casa&&casa.members)||{}).find(x=>x&&x.email&&String(x.email).toLowerCase()===w); return (m&&m.name)||w.split('@')[0]; }
+function whoName(t){ const w=String(((day&&day.who)||{})[t.id]!==undefined?day.who[t.id]:(t.who||'')).toLowerCase(); if(!w)return ''; if(w.startsWith('x:')){ const n=((casa&&casa.extraNames)||[]).find(x=>'x:'+String(x).trim().toLowerCase()===w); return n||w.slice(2); } const m=Object.values((casa&&casa.members)||{}).find(x=>x&&x.email&&String(x.email).toLowerCase()===w); return (m&&m.name)||w.split('@')[0]; }
 function tasks(){
   const fixed=((casa&&casa.tasks)||[]).filter(t=>t&&t.label&&scheduled(t)).sort((a,b)=>(a.order||0)-(b.order||0));
   const extras=((day&&day.extras)||[]).map(e=>({...e,extra:true}));

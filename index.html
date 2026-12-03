@@ -1012,6 +1012,15 @@ Ex.: &quot;Pagar imposto amanhã às 10h&quot;" onkeydown="handleKey(event)"></t
     <button class="close-btn" onclick="document.getElementById('casaPickModal').classList.remove('open')">Cancelar</button>
   </div>
 </div>
+<!-- CASA: nova tarefa do dia, com «Quem faz?» -->
+<div class="modal-ov" id="casaAddModal">
+  <div class="modal-box">
+    <h2>➕ Nova tarefa</h2>
+    <div id="casaAddBody"></div>
+    <button class="close-btn grp-main" onclick="saveCasaAdd()">Acrescentar</button>
+    <button class="close-btn" onclick="document.getElementById('casaAddModal').classList.remove('open')">Cancelar</button>
+  </div>
+</div>
 <!-- PIN SETUP MODAL -->
 <div class="modal-ov" id="accountModal">
   <div class="modal-box">
@@ -4034,8 +4043,25 @@ function casaScheduled(t,ds){const k=t.kind||'daily';if(k==='asneeded')return fa
 function casaItemsFor(ds,dayDoc){const extras=((dayDoc&&dayDoc.extras)||[]).map(e=>({...e,extra:true}));return[...casaTasks().filter(t=>casaScheduled(t,ds)),...extras];}
 function casaIsManager(){const e=casaEmail();return casaIsOwner()||(!!e&&((casa&&casa.managers)||[]).map(x=>String(x).toLowerCase()).includes(e));}
 function casaWhoOf(t,dayDoc){const w=(dayDoc&&dayDoc.who)||{};return String((Object.prototype.hasOwnProperty.call(w,t.id)?w[t.id]:t.who)||'').toLowerCase();}
-function casaPersonName(email){if(!email)return'';const m=Object.values((casa&&casa.members)||{}).find(x=>x&&x.email&&String(x.email).toLowerCase()===email);return String((m&&m.name)||email.split('@')[0]).slice(0,30);}
-function casaPeople(){return((casa&&casa.emails)||[]).map(e=>String(e).toLowerCase()).map(e=>({email:e,name:casaPersonName(e)}));}
+// Pessoas sem conta (ex.: TJ, Bella) entram como responsáveis com a chave «x:<nome>», a partir de casa.extraNames.
+// Nomes de extraNames que já correspondem a um membro com conta (Monique, Vander, LU→Lucileia) ficam de fora.
+function casaKidKey(n){return 'x:'+String(n||'').trim().toLowerCase();}
+function casaExtraPeople(){
+  const mem=Object.values((casa&&casa.members)||{}).map(m=>String((m&&m.name)||'').trim().toLowerCase()).filter(Boolean);
+  const seen=new Set();
+  return((casa&&casa.extraNames)||[]).map(n=>String(n||'').trim()).filter(n=>{const l=n.toLowerCase();if(!l||seen.has(l))return false;seen.add(l);return !mem.some(m=>m===l||m.startsWith(l)||l.startsWith(m));}).map(n=>({email:casaKidKey(n),name:n.slice(0,30),kid:true}));
+}
+function casaPersonName(email){
+  if(!email)return'';
+  if(String(email).startsWith('x:')){const n=((casa&&casa.extraNames)||[]).find(x=>casaKidKey(x)===email);return String(n||email.slice(2)).slice(0,30);}
+  const all=Object.values((casa&&casa.members)||{}).filter(x=>x&&x.email);
+  const m=all.find(x=>String(x.email).toLowerCase()===email);
+  const name=String((m&&m.name)||email.split('@')[0]).slice(0,30);
+  // Duas contas com o mesmo nome (ex.: dois «Tiago»): junta o início do e-mail para se distinguirem
+  const dup=all.some(x=>String(x.email).toLowerCase()!==email&&String(x.name||'').trim().toLowerCase()===name.trim().toLowerCase());
+  return dup?`${name} (${email.split('@')[0].slice(0,18)})`:name;
+}
+function casaPeople(){return[...((casa&&casa.emails)||[]).map(e=>String(e).toLowerCase()).map(e=>({email:e,name:casaPersonName(e)})),...casaExtraPeople()];}
 function casaStatusOf(id,dayDoc){return((dayDoc&&dayDoc.status)||{})[id]||null;}
 function casaFilterNow(){return casaFilter||(casaIsManager()?'all':'me');}
 function casaVisible(t,dayDoc){const f=casaFilterNow();if(f==='all')return true;const w=casaWhoOf(t,dayDoc);if(f==='me')return w===casaEmail()||!w;return w===f;}
@@ -4355,7 +4381,7 @@ function renderCasa(){
     ${rows||`<div class="empty-state"><div class="icon">🏡</div>${fNow==='all'?'Sem tarefas para este dia.':'Nada para ti neste dia.'}</div>`}
     <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
       ${casaIsManager()?`<button class="rep-btn" style="margin-top:0;" onclick="openCasaPick()">+ Do catálogo</button>`:''}
-      <button class="rep-btn" style="margin-top:0;" onclick="casaAddExtra()">+ Tarefa só para este dia</button>
+      <button class="rep-btn" style="margin-top:0;" onclick="casaAddExtra()">+ Nova tarefa para este dia</button>
       ${casaIsManager()?`<button class="rep-btn" style="margin-top:0;" onclick="openCasaEdit()">⚙️ Catálogo e membros</button>`:''}
     </div>`;
 }
@@ -4467,11 +4493,40 @@ async function saveCasaPick(){
   try{await window.fbSave(`household/${CASA_ID}/days/${casaDate}`,{date:casaDate,extras});document.getElementById('casaPickModal').classList.remove('open');notify(`✓ ${add.length} tarefa(s) acrescentada(s) ao dia`,'success');}
   catch(e){notify('Erro: '+(e.code||e.message),'error');}
 }
-async function casaAddExtra(){
-  const label=prompt('Tarefa só para este dia:');
-  if(!label||!label.trim())return;
-  const extras=[...(((casaDay&&casaDay.extras)||[])),{id:'x_'+Date.now(),label:label.trim()}];
-  try{await window.fbSave(`household/${CASA_ID}/days/${casaDate}`,{date:casaDate,extras});}catch(e){notify('Erro: '+(e.code||e.message),'error');}
+// Nova demanda do dia: texto, hora-limite opcional e QUEM FAZ, escolhido logo no preenchimento
+// («Qualquer um» = sem responsável; inclui TJ e Bella).
+let casaAddWho='';
+function casaAddExtra(){
+  if(!casaMember)return;
+  casaAddWho='';
+  const people=casaPeople();
+  const chip=(v,l)=>`<button type="button" class="filter-btn casa-add-who${v===''?' active':''}" data-v="${esc(v)}" onclick="casaAddPickWho(this)">${esc(l)}</button>`;
+  document.getElementById('casaAddBody').innerHTML=`
+    <p class="grp-p">Para <strong>${esc(casaFmtDate(casaDate))}</strong></p>
+    <input type="text" id="casaAddLabel" maxlength="120" placeholder="O que é preciso fazer?" class="grp-in" style="width:100%;margin-bottom:8px;" onkeydown="if(event.key==='Enter')saveCasaAdd()">
+    <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-muted);margin-bottom:12px;">Até às <input type="time" id="casaAddTime" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit;font-size:13px;padding:6px;"> <span style="color:var(--text-dim)">(opcional — com hora há lembrete)</span></label>
+    <h3 style="margin:0 0 6px;">Quem faz?</h3>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">${chip('','👥 Qualquer um')}${people.map(p=>chip(p.email,(p.kid?'🧒 ':'')+p.name)).join('')}</div>`;
+  document.getElementById('casaAddModal').classList.add('open');
+  setTimeout(()=>{const i=document.getElementById('casaAddLabel');if(i)i.focus();},80);
+}
+function casaAddPickWho(btn){
+  casaAddWho=btn.dataset.v||'';
+  document.querySelectorAll('.casa-add-who').forEach(b=>b.classList.toggle('active',b===btn));
+}
+async function saveCasaAdd(){
+  const label=(document.getElementById('casaAddLabel').value||'').trim().slice(0,120);
+  if(!label){notify('Escreve o que é preciso fazer.','error');return;}
+  const time=document.getElementById('casaAddTime').value||'';
+  const e={id:'x_'+Date.now(),label};
+  if(time)e.time=time;
+  if(casaAddWho)e.who=String(casaAddWho).toLowerCase();
+  const extras=[...(((casaDay&&casaDay.extras)||[])),e].slice(0,40);
+  try{
+    await window.fbSave(`household/${CASA_ID}/days/${casaDate}`,{date:casaDate,extras});
+    document.getElementById('casaAddModal').classList.remove('open');
+    notify(`✓ Acrescentada${casaAddWho?' para '+casaPersonName(casaAddWho):''}`,'success');
+  }catch(err){notify('Erro: '+(err.code||err.message),'error');}
 }
 async function casaRemoveExtra(id,ds){
   const date=ds||casaDate;const dd=casaDayDoc(date)||{};
