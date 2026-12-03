@@ -199,7 +199,11 @@ async function sendHouseReminders(houseSnap, subsByUid) {
   for (const task of todays) {
     if (!task || !task.label || !task.time || done[task.id]) continue;
     const who = String((Object.prototype.hasOwnProperty.call(dayWho, task.id) ? dayWho[task.id] : task.who) || '').toLowerCase();
-    const taskTargets = who ? memberUids.filter((uid) => emailOfUid[uid] === who).map((uid) => subsByUid[uid]).filter(Boolean) : targets;
+    // TJ/Bella (chave «x:<nome>», sem conta): o lembrete vai para o dono e os gestores da casa
+    const adults = [String(house.ownerEmail || '').toLowerCase(), ...((house.managers || []).map((e) => String(e).toLowerCase()))];
+    const taskTargets = !who ? targets
+      : who.startsWith('x:') ? memberUids.filter((uid) => adults.includes(emailOfUid[uid])).map((uid) => subsByUid[uid]).filter(Boolean)
+      : memberUids.filter((uid) => emailOfUid[uid] === who).map((uid) => subsByUid[uid]).filter(Boolean);
     if (!taskTargets.length) continue;
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(task.time))) continue;
     const label = String(task.label).slice(0, 80);
