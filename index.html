@@ -4344,7 +4344,9 @@ function renderCasa(){
   const notifLine=semNotif.length?`<div style="font-size:11px;color:var(--text-muted);margin:-4px 0 10px;">🔕 Sem lembretes: <strong>${esc(semNotif.join(', '))}</strong> — ${semNotif.includes((USERS[cu]||{}).name)?`<a href="#" onclick="openPushSettings();return false;" style="color:var(--gold)">ativa aqui</a>`:'cada um ativa no próprio telemóvel'}</div>`:'';
   // Filtro por pessoa: «Todas», «As minhas» e cada pessoa com tarefas atribuídas hoje
   const fNow=casaFilterNow();
-  const whoSet=[...new Set(items.map(t=>casaWhoOf(t,casaDay)).filter(Boolean))];
+  // Todas as pessoas da casa (incluindo TJ e Bella), mesmo sem tarefas atribuídas nesse dia,
+  // e ainda quem tenha tarefas atribuídas mas já não esteja na lista.
+  const whoSet=[...new Set([...casaPeople().map(p=>p.email),...items.map(t=>casaWhoOf(t,casaDay)).filter(Boolean)])];
   const chip=(k,l)=>`<button class="filter-btn${fNow===k?' active':''}" onclick="casaFilter=${jsa(k)};renderCasa()">${esc(l)}</button>`;
   const filterRow=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px;">${chip('all','Todas')}${chip('me','As minhas')}${whoSet.filter(e=>e!==casaEmail()).map(e=>chip(e,casaPersonName(e))).join('')}</div>`;
   const overdue=casaOverdue().filter(t=>casaVisible(t,casaDayDoc(t._ds)));
@@ -4378,7 +4380,7 @@ function renderCasa(){
     <div style="font-size:11px;color:var(--text-dim);margin:-6px 0 10px;text-align:right;">${doneCount}/${items.length} feitas</div>
     ${notifLine}
     ${filterRow}
-    ${rows||`<div class="empty-state"><div class="icon">🏡</div>${fNow==='all'?'Sem tarefas para este dia.':'Nada para ti neste dia.'}</div>`}
+    ${rows||`<div class="empty-state"><div class="icon">🏡</div>${fNow==='all'?'Sem tarefas para este dia.':(fNow==='me'?'Nada para ti neste dia.':`Nada para ${esc(casaPersonName(fNow))} neste dia.`)}</div>`}
     <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
       ${casaIsManager()?`<button class="rep-btn" style="margin-top:0;" onclick="openCasaPick()">+ Do catálogo</button>`:''}
       <button class="rep-btn" style="margin-top:0;" onclick="casaAddExtra()">+ Nova tarefa para este dia</button>
