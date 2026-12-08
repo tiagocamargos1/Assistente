@@ -14,7 +14,7 @@
 </head>
 <body>
 <h1>Política de Privacidade — Assistente Pessoal</h1>
-<p><em>Última atualização: 02 de outubro de 2026</em></p>
+<p><em>Última atualização: 08 de dezembro de 2026</em></p>
 
 <p>Esta política explica que dados pessoais a aplicação <strong>Assistente Pessoal</strong> (web, iOS, Apple Watch e Android) trata, para quê, com que fundamento, durante quanto tempo e que direitos tens, nos termos do Regulamento Geral sobre a Proteção de Dados (RGPD — Regulamento (UE) 2016/679) e da Lei n.º 58/2019.</p>
 
@@ -26,7 +26,7 @@
 <tr><th>Categoria</th><th>Dados</th><th>Origem</th></tr>
 <tr><td>Conta</td><td>Nome, e-mail e identificador da conta Google ou Apple; foto de perfil Google (só mostrada na app)</td><td>Início de sessão com Google ou Apple</td></tr>
 <tr><td>Conteúdo que crias</td><td>Tarefas, notas, rotinas, projetos, ideias, tarefas da casa e lista de compras</td><td>Tu (e os membros da tua casa, no conteúdo partilhado)</td></tr>
-<tr><td>Google Agenda</td><td>Eventos da tua agenda principal (título, data/hora, local) para os mostrar na app; eventos que tu decides criar a partir da app</td><td>Google Calendar API, com a tua autorização</td></tr>
+<tr><td>Google Agenda</td><td>Lista dos teus calendários (nome, cor e se estão visíveis) e eventos dos calendários que tens visíveis (título, data/hora, local), para os mostrar na app; eventos que tu decides criar a partir da app, no teu calendário principal</td><td>Google Calendar API, com a tua autorização</td></tr>
 <tr><td>Casa partilhada</td><td>E-mails dos membros da casa, quem marcou cada tarefa e a que horas</td><td>Tu e os membros da casa</td></tr>
 <tr><td>Apple Watch</td><td>Identificador da sessão do relógio e a ligação à tua conta (código de 6 dígitos de uso único, válido 10 minutos)</td><td>Tu, ao ligar o relógio</td></tr>
 <tr><td>Técnicos</td><td>Identificadores para notificações (subscrição push / token do dispositivo), preferências da app</td><td>O teu dispositivo</td></tr>
@@ -47,13 +47,13 @@
 <div class="box">
 <p>O uso e a transferência, para qualquer outra aplicação, de informações recebidas das APIs da Google cumprem a <a href="https://developers.google.com/terms/api-services-user-data-policy">Política de Dados do Utilizador dos Serviços de API da Google</a>, incluindo os requisitos de Utilização Limitada (<em>Limited Use</em>).</p>
 <ul>
-<li>A app pede apenas: o teu perfil básico e e-mail (para iniciar sessão) e acesso aos eventos da Google Agenda (<code>calendar.events</code>) para mostrar os teus eventos e criar os que pedires.</li>
+<li>A app pede apenas: o teu perfil básico e e-mail (para iniciar sessão) e acesso aos eventos da Google Agenda (<code>calendar.events</code>) para mostrar os teus eventos e criar os que pedires; e leitura da lista dos teus calendários (<code>calendar.calendarlist.readonly</code>), só para saber que calendários tens visíveis e mostrar os eventos de todos eles. A app não altera nem apaga calendários.</li>
 <li>Os dados da Google Agenda são usados só para te mostrar a agenda dentro da app e criar eventos a teu pedido. Uma cópia temporária dos eventos próximos pode ser guardada na tua conta para abrir a app mais depressa.</li>
 <li>Não vendemos estes dados, não os usamos para publicidade, não os partilhamos com terceiros (exceto os subcontratantes técnicos do ponto 6) e nenhum humano os lê, salvo com o teu consentimento expresso, por motivos de segurança ou obrigação legal.</li>
 <li>Não usamos dados da Google para treinar modelos de inteligência artificial.</li>
 <li>Podes revogar o acesso em <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
 </ul>
-<p lang="en"><strong>English:</strong> Assistente Pessoal's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Google Calendar data (scope <code>calendar.events</code>) is used only to display the user's own events inside the app and to create events the user asks for; it is never sold, used for advertising, shared with third parties, used to train AI models, or read by humans except with the user's explicit consent, for security purposes or to comply with the law.</p>
+<p lang="en"><strong>English:</strong> Assistente Pessoal's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Google Calendar data (scopes <code>calendar.events</code> and <code>calendar.calendarlist.readonly</code>) is used only to display the user's own calendars and events inside the app and to create events the user asks for; it is never sold, used for advertising, shared with third parties, used to train AI models, or read by humans except with the user's explicit consent, for security purposes or to comply with the law.</p>
 </div>
 
 <h2>5. Partilha com outras pessoas</h2>
@@ -64,6 +64,7 @@
 <li><strong>Google Ireland Ltd. / Google LLC — Firebase</strong> (Authentication, Cloud Firestore e Cloud Messaging): alojamento e autenticação. A base de dados está na <strong>União Europeia (região europe-west3, Frankfurt)</strong>. Aplicam-se os Termos de Tratamento de Dados da Google Cloud e as Cláusulas Contratuais-Tipo da Comissão Europeia para eventuais transferências.</li>
 <li><strong>Apple</strong> (Sign in with Apple, notificações iOS) e <strong>Google</strong> (Google Sign-In, Google Calendar API), apenas quando usas esses serviços.</li>
 <li><strong>GitHub, Inc.</strong>: alojamento das páginas web da app (não recebe os teus dados de conta) e execução do envio automático de lembretes.</li>
+<li><strong>Vercel Inc.</strong>: alojamento das páginas informativas em tocsmartgroup.com (não recebe os teus dados de conta).</li>
 </ul>
 
 <h2>7. Conservação</h2>
