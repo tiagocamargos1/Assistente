@@ -551,6 +551,17 @@ body[data-tab]:not([data-tab="hoje"]) #topGreeting .sug-card{display:none;}
 @media (max-width:340px){.qchip .i{display:none;}}
 .chip-hint{display:none;margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--surface2);border:1px solid var(--border);font-size:12px;line-height:1.5;color:var(--text-muted);}
 .chip-hint.show{display:block;}
+/* Quantidade (Compras) */
+.qty-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 2px 0;font-size:12px;color:var(--text-muted);}
+.qty-bar[hidden]{display:none;}
+.qty-step{display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:999px;background:var(--bg);overflow:hidden;}
+.qty-step button{width:34px;height:32px;border:none;background:transparent;color:var(--text);font-size:18px;line-height:1;cursor:pointer;}
+.qty-step button:active{background:var(--surface2);}
+.qty-step input{width:46px;height:32px;border:none;background:transparent;color:var(--text);text-align:center;font-size:15px;font-weight:600;font-family:inherit;outline:none;-moz-appearance:textfield;}
+.qty-step input::-webkit-outer-spin-button,.qty-step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
+.qty-unit{height:34px;border:1px solid var(--border);border-radius:999px;background:var(--bg);color:var(--text);font-family:inherit;font-size:13px;padding:0 10px;}
+.qty-tag{cursor:pointer;}
+.shop-edit-btn{background:none;border:none;cursor:pointer;color:var(--text-dim);font-size:15px;padding:4px 6px;flex-shrink:0;}
 .chip-hint b{color:var(--text);}
 .chip-hint .x{float:right;margin-left:8px;cursor:pointer;opacity:.6;padding:0 2px;}
 .quick-chips{display:flex;gap:6px;margin-top:8px;overflow-x:auto;scrollbar-width:none;}
@@ -715,6 +726,7 @@ Ex.: &quot;Pagar imposto amanhã às 10h&quot;" onkeydown="handleKey(event)"></t
         <button type="button" class="qchip" onclick="insertChip('agendar')"><svg class="i"><use href="#i-cal"/></svg>Agendar</button>
       </div>
       <div class="chip-hint" id="chipHint" role="status" aria-live="polite"></div>
+      <div class="qty-bar" id="buyQtyBar" hidden><span>Quantidade:</span><span id="buyQtyCtl"></span></div>
       <div class="share-row">
         <label class="share-toggle" onclick="toggleShare()">
           <div class="tog-track" id="shareTrk"><div class="tog-knob"></div></div>
@@ -784,9 +796,10 @@ Ex.: &quot;Pagar imposto amanhã às 10h&quot;" onkeydown="handleKey(event)"></t
 </div>
 <div class="tab-content" id="tab-compras">
   <div class="input-row" style="margin-bottom:12px;">
-    <input type="text" id="shopInput" placeholder="Acrescentar à lista… (ex.: leite, 2 pão)" onkeydown="shopKey(event)" style="flex:1;min-width:0;background:transparent;border:none;color:var(--text);font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:14px;padding:8px 10px;outline:none;">
+    <input type="text" id="shopInput" placeholder="Acrescentar à lista… (ex.: leite)" onkeydown="shopKey(event)" style="flex:1;min-width:0;background:transparent;border:none;color:var(--text);font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:14px;padding:8px 10px;outline:none;">
     <button class="send-btn" onclick="addShoppingFromField()" title="Acrescentar" aria-label="Acrescentar">+</button>
   </div>
+  <div class="qty-bar" id="shopQtyBar" style="margin:-4px 2px 12px;"><span>Quantidade:</span><span id="shopQtyCtl"></span></div>
   <div id="shopList"></div>
 </div>
   </div>
@@ -966,6 +979,25 @@ Ex.: &quot;Pagar imposto amanhã às 10h&quot;" onkeydown="handleKey(event)"></t
   </div>
 </div>
 <!-- CASA: editar tarefas / membros -->
+<div class="modal-ov" id="shopEditModal">
+  <div class="modal-box">
+    <h2>✏️ Editar item</h2>
+    <div class="rep-sec">
+      <h3>Item</h3>
+      <input type="text" id="shopEditLabel" maxlength="120" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit;font-size:15px;padding:10px;">
+    </div>
+    <div class="rep-sec">
+      <h3>Quantidade</h3>
+      <div class="qty-bar" style="margin:0;"><span id="shopEditQtyCtl"></span></div>
+    </div>
+    <div class="rep-sec">
+      <h3>Categoria</h3>
+      <select id="shopEditCat" class="qty-unit" style="width:100%;border-radius:8px;"></select>
+    </div>
+    <button class="close-btn" style="background:var(--gold);color:var(--bg);border-color:var(--gold);" onclick="saveShopEdit()">Guardar</button>
+    <button class="close-btn" onclick="closeShopEdit()">Cancelar</button>
+  </div>
+</div>
 <div class="modal-ov" id="casaEditModal">
   <div class="modal-box">
     <h2>🏡 Tarefas da casa</h2>
@@ -2895,7 +2927,9 @@ async function processInput(){
       if(!casaMember){notify('A lista de compras é da Casa — esta conta não faz parte de nenhuma.','error');}
       else{
         const parts=parsed.title.split(/\s*,\s*|\s+e\s+/i).map(x=>x.trim()).filter(Boolean);
-        for(const p of parts)await addShoppingItem(p);
+        // O seletor de quantidade vale para um item só (com vários, usa-se "2 leite, 3 pão")
+        const q=parts.length===1?qtyChosen('buyQty'):null;
+        for(const p of parts)await addShoppingItem(p,q);
         notify(`🛒 ${parts.length>1?parts.length+' itens acrescentados':'Acrescentado'} à lista de compras!`,'success');
         switchTab('compras');
       }
@@ -2908,7 +2942,7 @@ async function processInput(){
     }
     document.getElementById('aiResp').textContent=parsed.response||'Feito!';
     document.getElementById('aiResp').classList.add('visible');
-    document.getElementById('userInput').value='';hideChipHint();
+    document.getElementById('userInput').value='';hideChipHint();updateBuyQtyBar();
   }catch(e){
     console.error(e);
     notify('Erro ao processar. Tente novamente.','error');
@@ -4775,6 +4809,102 @@ function parseShopItem(raw){
   label=label.charAt(0).toUpperCase()+label.slice(1);
   return {label,qty};
 }
+// ── Quantidade escolhida à mão (seletor − n + e unidade) ──
+// O valor continua a ser guardado como texto em `qty` ("3", "2 kg", "1 pacote"),
+// compatível com o que já existia e com o que se diz por voz.
+const QTY_UNITS=[
+  {k:'',s:'un.',p:'un.'},{k:'kg',s:'kg',p:'kg'},{k:'g',s:'g',p:'g'},{k:'l',s:'L',p:'L'},
+  {k:'pacote',s:'pacote',p:'pacotes'},{k:'caixa',s:'caixa',p:'caixas'},{k:'garrafa',s:'garrafa',p:'garrafas'},
+  {k:'lata',s:'lata',p:'latas'},{k:'saco',s:'saco',p:'sacos'},{k:'embalagem',s:'embalagem',p:'embalagens'},
+  {k:'duzia',s:'dúzia',p:'dúzias'},{k:'molho',s:'molho',p:'molhos'},{k:'rolo',s:'rolo',p:'rolos'}
+];
+const QTY_UNIT_ALIASES={un:'',unidade:'',unidades:'','un.':'',quilos:'kg',quilo:'kg',kilos:'kg',kilo:'kg',gramas:'g',grama:'g',litro:'l',litros:'l',ml:'ml',
+  pacotes:'pacote',caixas:'caixa',garrafas:'garrafa',latas:'lata',sacos:'saco',embalagens:'embalagem','dúzia':'duzia','dúzias':'duzia',duzias:'duzia',molhos:'molho',rolos:'rolo'};
+function qtyNum(n){const x=parseFloat(String(n).replace(',','.'));return isFinite(x)&&x>0?Math.round(x*100)/100:1;}
+function qtyFmtNum(n){return String(n).replace('.',',');}
+// {n,unit} → texto guardado. "1 un." fica vazio (é o normal).
+function qtyText(n,unit){
+  n=qtyNum(n);const u=QTY_UNITS.find(x=>x.k===unit);
+  if(!u)return unit?`${qtyFmtNum(n)} ${unit}`:(n===1?'':qtyFmtNum(n));
+  if(!u.k)return n===1?'':qtyFmtNum(n);
+  return `${qtyFmtNum(n)} ${n===1?u.s:u.p}`;
+}
+// texto guardado → {n,unit} (unidade desconhecida fica como texto livre)
+function qtyParse(q){
+  const t=String(q||'').trim();if(!t)return {n:1,unit:''};
+  const m=t.match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
+  if(!m)return {n:1,unit:t};
+  const raw=m[2].trim().toLowerCase();
+  let unit=raw;
+  if(raw in QTY_UNIT_ALIASES)unit=QTY_UNIT_ALIASES[raw];
+  else{const f=QTY_UNITS.find(x=>x.k===raw||x.s.toLowerCase()===raw||x.p.toLowerCase()===raw);if(f)unit=f.k;}
+  return {n:qtyNum(m[1]),unit};
+}
+const qtyCtls={};
+function qtyCtlHTML(id,n,unit){
+  const known=QTY_UNITS.some(u=>u.k===unit);
+  const opts=QTY_UNITS.map(u=>`<option value="${u.k}"${u.k===unit?' selected':''}>${esc(u.p)}</option>`).join('')+(!known&&unit?`<option value="${esc(unit)}" selected>${esc(unit)}</option>`:'');
+  return `<span class="qty-step"><button type="button" aria-label="Menos" onclick="qtyBump('${id}',-1)">−</button><input type="text" inputmode="decimal" id="${id}N" value="${qtyFmtNum(qtyNum(n))}" aria-label="Quantidade" onfocus="this.select()" onchange="qtySync('${id}')"><button type="button" aria-label="Mais" onclick="qtyBump('${id}',1)">+</button></span> <select class="qty-unit" id="${id}U" aria-label="Unidade" onchange="qtySync('${id}')">${opts}</select>`;
+}
+function qtyMount(id,hostId,q){
+  const host=document.getElementById(hostId);if(!host)return;
+  const {n,unit}=qtyParse(q);qtyCtls[id]={n,unit,touched:false};
+  host.innerHTML=qtyCtlHTML(id,n,unit);
+}
+function qtySync(id){
+  const c=qtyCtls[id];if(!c)return;
+  const ni=document.getElementById(id+'N'),ui=document.getElementById(id+'U');
+  c.n=qtyNum(ni?ni.value:c.n);c.unit=ui?ui.value:c.unit;c.touched=true;
+  if(ni)ni.value=qtyFmtNum(c.n);
+}
+function qtyBump(id,d){
+  const c=qtyCtls[id];if(!c)return;qtySync(id);
+  // passos de 1; nunca abaixo de 1 com o «−» (meio quilo, 0,5 L… escreve-se no número)
+  let n=Math.round((c.n+d)*100)/100;
+  if(n<1)n=c.n<1?c.n:1;
+  c.n=n;
+  const ni=document.getElementById(id+'N');if(ni)ni.value=qtyFmtNum(c.n);
+  c.touched=true;if(typeof hapticTap==='function')hapticTap('light');
+}
+// Quantidade escolhida no seletor (só se a pessoa mexeu nele); '' = não mexeu
+function qtyChosen(id){const c=qtyCtls[id];if(!c||!c.touched)return null;qtySync(id);return qtyText(c.n,c.unit);}
+function qtyReset(id,hostId){qtyMount(id,hostId,'');}
+// Barra de quantidade do campo principal: só aparece com o atalho «Comprar:»
+function updateBuyQtyBar(){
+  const bar=document.getElementById('buyQtyBar'),ta=document.getElementById('userInput');if(!bar||!ta)return;
+  const on=casaMember&&/^\s*(comprar|compras?|lista de compras)\s*[:\-–—,]/i.test(ta.value||'');
+  if(on&&bar.hidden){bar.hidden=false;if(!qtyCtls.buyQty)qtyReset('buyQty','buyQtyCtl');}
+  else if(!on&&!bar.hidden){bar.hidden=true;qtyReset('buyQty','buyQtyCtl');}
+}
+document.addEventListener('input',e=>{if(e.target&&e.target.id==='userInput')updateBuyQtyBar();});
+// Editar item da lista (nome, quantidade, categoria)
+let shopEditId=null;
+function openShopEdit(id){
+  const it=shopping.find(i=>String(i.id)===String(id));if(!it)return;
+  shopEditId=String(id);
+  document.getElementById('shopEditLabel').value=it.label||'';
+  qtyMount('shopEditQty','shopEditQtyCtl',it.qty||'');
+  const cur=it.cat||shopCatFor(it.label);
+  document.getElementById('shopEditCat').innerHTML=SHOP_CATS.map(c=>`<option value="${c.key}"${c.key===cur?' selected':''}>${esc(c.label)}</option>`).join('');
+  document.getElementById('shopEditModal').classList.add('open');
+}
+function closeShopEdit(){shopEditId=null;document.getElementById('shopEditModal').classList.remove('open');}
+async function saveShopEdit(){
+  if(!shopEditId||!window.fbSave)return;
+  const it=shopping.find(i=>String(i.id)===shopEditId);if(!it){closeShopEdit();return;}
+  let label=document.getElementById('shopEditLabel').value.trim().replace(/\s+/g,' ').slice(0,120);
+  if(!label){notify('O nome do item não pode ficar vazio.','error');return;}
+  label=label.charAt(0).toUpperCase()+label.slice(1);
+  const key=normLabel(label);
+  if(shoppingPending().some(i=>String(i.id)!==shopEditId&&normLabel(i.label)===key)){notify(`"${label}" já está na lista.`,'info');return;}
+  qtySync('shopEditQty');const c=qtyCtls.shopEditQty;
+  const qty=qtyText(c.n,c.unit);
+  const cat=document.getElementById('shopEditCat').value||shopCatFor(label);
+  try{
+    await window.fbSave(`household/${CASA_ID}/shopping/${shopEditId}`,{label,qty,cat});
+    closeShopEdit();notify('Guardado ✓','success');
+  }catch(e){notify('Erro ao guardar: '+(e.code||e.message),'error');}
+}
 function startShoppingListener(){
   if(fbUnsubShopping)fbUnsubShopping();
   shopping=[];
@@ -4801,14 +4931,24 @@ function shoppingSuggestions(){
   }
   return Object.keys(count).sort((a,b)=>count[b]-count[a]||a.localeCompare(b)).slice(0,24).map(k=>({key:k,label:label[k],n:count[k]}));
 }
-async function addShoppingItem(text){
+async function addShoppingItem(text,qtyOverride){
   if(!casaMember||!window.fbSave)return false;
   const raw=String(text||'').trim();
   if(!raw)return false;
-  const {label,qty}=parseShopItem(raw);
+  const parsed=parseShopItem(raw);
+  const label=parsed.label;
+  // Quantidade escrita/dita no texto tem prioridade; senão, a do seletor
+  const qty=parsed.qty||(qtyOverride||'');
   const cat=shopCatFor(label);
   const key=normLabel(label);
-  if(shoppingPending().some(i=>normLabel(i.label)===key)){notify(`"${label}" já está na lista.`,'info');return true;}
+  const existing=shoppingPending().find(i=>normLabel(i.label)===key);
+  if(existing){
+    if(qty&&qty!==(existing.qty||'')){
+      try{await window.fbSave(`household/${CASA_ID}/shopping/${existing.id}`,{qty});notify(`"${label}" já estava na lista — quantidade atualizada para ${qty}.`,'success');}
+      catch(e){notify('Erro ao guardar: '+(e.code||e.message),'error');}
+    }else notify(`"${label}" já está na lista.`,'info');
+    return true;
+  }
   const me=USERS[cu]||{};
   const id=Date.now().toString()+Math.random().toString(36).slice(2,6);
   try{
@@ -4832,8 +4972,8 @@ async function removeShoppingItem(id){
 async function addShoppingFromField(){
   const inp=document.getElementById('shopInput');
   if(!inp)return;
-  const ok=await addShoppingItem(inp.value);
-  if(ok){inp.value='';inp.focus();}
+  const ok=await addShoppingItem(inp.value,qtyChosen('shopQty'));
+  if(ok){inp.value='';qtyReset('shopQty','shopQtyCtl');inp.focus();}
 }
 function shopKey(e){if(e.key==='Enter'){e.preventDefault();addShoppingFromField();}}
 function shoppingAsText(){
@@ -4864,13 +5004,15 @@ async function clearBoughtOld(){
 function renderShopping(){
   const el=document.getElementById('shopList');
   if(!el)return;
+  if(!qtyCtls.shopQty)qtyReset('shopQty','shopQtyCtl');
   const pend=shoppingPending();
   const bdg=document.getElementById('bdgS');if(bdg)bdg.textContent=pend.length;
   if(!casaMember){el.innerHTML=`<div class="empty-state"><div class="icon">🛒</div>Esta conta ainda não faz parte de nenhuma casa.</div>`;return;}
   const groups={};for(const i of pend){const k=i.cat||shopCatFor(i.label);(groups[k]=groups[k]||[]).push(i);}
   const rowHTML=i=>`<div class="task-item" onclick="toggleShoppingItem(${jsa(i.id)})">
       <div class="task-check"></div>
-      <div class="task-body"><div class="task-text">${esc(i.label)}${i.qty?` <span class="ttag tt">${esc(i.qty)}</span>`:''}</div><div class="note-meta">${esc(i.addedByName||'')}${i.addedAt?` · ${fd2(i.addedAt)}`:''} · <span class="ttag ts" style="cursor:pointer;" title="Toca para mudar a categoria" onclick="event.stopPropagation();cycleShopCat(${jsa(i.id)})">${esc(shopCatDef(i.cat||shopCatFor(i.label)).label)}</span></div></div>
+      <div class="task-body"><div class="task-text">${esc(i.label)}${i.qty?` <span class="ttag tt qty-tag" title="Toca para mudar a quantidade" onclick="event.stopPropagation();openShopEdit(${jsa(i.id)})">${esc(i.qty)}</span>`:''}</div><div class="note-meta">${esc(i.addedByName||'')}${i.addedAt?` · ${fd2(i.addedAt)}`:''} · <span class="ttag ts" style="cursor:pointer;" title="Toca para mudar a categoria" onclick="event.stopPropagation();cycleShopCat(${jsa(i.id)})">${esc(shopCatDef(i.cat||shopCatFor(i.label)).label)}</span></div></div>
+      <button class="shop-edit-btn" title="Editar item e quantidade" aria-label="Editar" onclick="event.stopPropagation();openShopEdit(${jsa(i.id)})">✏️</button>
       <button class="note-del" style="opacity:1;position:static;flex-shrink:0;" onclick="event.stopPropagation();removeShoppingItem(${jsa(i.id)})">✕</button>
     </div>`;
   const rows=SHOP_CATS.filter(c=>groups[c.key]).map(c=>`<div class="sdiv" style="margin-top:6px;">${esc(c.label)} · ${groups[c.key].length}</div>`+groups[c.key].map(rowHTML).join('')).join('');
@@ -5314,7 +5456,7 @@ function renderTopGreeting(){
 const CHIP_HINTS={
   nota:'📝 <b>Nota</b> — guarda uma informação para consultar depois (um contacto, uma matrícula, o que foi dito numa reunião). Fica em <b>Notas</b>.',
   ideia:'💡 <b>Ideia</b> — algo para desenvolver com calma. Em <b>Notas → Ideias</b> pode mudar o estado ou transformá-la em tarefa.',
-  comprar:'🛒 <b>Comprar</b> — vai para a lista de compras da casa, partilhada com a família. Vários itens: separe por vírgulas.',
+  comprar:'🛒 <b>Comprar</b> — vai para a lista de compras da casa, partilhada com a família. Escolha a quantidade aqui em baixo. Vários itens: separe por vírgulas (ex.: <i>2 leite, 1 kg batatas</i>).',
   agendar:'📅 <b>Agendar</b> — cria o compromisso direto no seu <b>Google Calendar</b>. Diga o quê, o dia e a hora. Ex.: <i>Agendar: Dentista sexta às 10h</i>. Sem dia fica para hoje; sem hora fica o dia inteiro.'
 };
 let chipHintTimer=null;
@@ -5337,6 +5479,7 @@ function insertChip(kind){
     const pre={nota:'Nota: ',ideia:'Ideia: ',comprar:'Comprar: ',agendar:'Agendar: '}[kind];
     ta.value=pre+strip;
     showChipHint(kind);
+    updateBuyQtyBar();
   }
   ta.focus();
   try{ta.setSelectionRange(ta.value.length,ta.value.length);}catch(e){}
