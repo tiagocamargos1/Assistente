@@ -402,7 +402,7 @@ textarea::placeholder{color:var(--text-muted);white-space:pre-line;}
 .casa-ok-row{display:flex;gap:6px;margin-top:6px;}
 .casa-ok-row button{font-size:12px;padding:5px 10px;border-radius:999px;border:1px solid var(--border);background:var(--bg);color:var(--text);cursor:pointer;font-family:inherit;}
 .casa-ok-row button.ok{background:var(--green);border-color:var(--green);color:#fff;}
-.undo-bar{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);opacity:0;pointer-events:none;z-index:9999;display:flex;align-items:center;gap:14px;background:#1f2937;color:#fff;border-radius:14px;padding:10px 10px 10px 16px;box-shadow:0 8px 24px rgba(0,0,0,.3);font-size:14px;max-width:calc(100vw - 24px);transition:opacity .2s,transform .2s;}
+.undo-bar{min-width:min(320px,calc(100vw - 24px));justify-content:space-between;position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);opacity:0;pointer-events:none;z-index:9999;display:flex;align-items:center;gap:14px;background:#1f2937;color:#fff;border-radius:14px;padding:10px 10px 10px 16px;box-shadow:0 8px 24px rgba(0,0,0,.3);font-size:14px;max-width:calc(100vw - 24px);transition:opacity .2s,transform .2s;}
 .undo-bar.show{opacity:1;transform:translate(-50%,0);pointer-events:auto;}
 .undo-bar button{background:#facc15;color:#1f2937;border:none;border-radius:10px;padding:8px 14px;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit;white-space:nowrap;}
 .undo-bar .ub-bar{position:absolute;left:12px;right:12px;bottom:4px;height:3px;border-radius:2px;background:rgba(255,255,255,.25);overflow:hidden;}
@@ -411,6 +411,9 @@ textarea::placeholder{color:var(--text-muted);white-space:pre-line;}
 .casa-time{font-size:11px;color:var(--text-muted);white-space:nowrap;}
 .casa-tag{display:inline-block;font-size:10px;padding:2px 7px;border-radius:999px;background:var(--surface);border:1px solid var(--border);color:var(--text-muted);margin-right:4px;}
 .casa-who{color:var(--gold);}
+.casa-doing{width:36px;height:36px;border-radius:50%;border:2px solid var(--border);background:var(--bg);color:var(--text-muted);font-size:13px;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;padding:0 0 0 2px;font-family:inherit;}
+.casa-doing.on{background:#2563eb;border-color:#2563eb;color:#fff;}
+.casa-item.doing{border-color:rgba(37,99,235,.5);}
 .casa-more{min-width:44px;min-height:44px;margin:-10px -10px -10px 0;border:none;background:transparent;color:var(--text-muted);font-size:18px;cursor:pointer;flex-shrink:0;}
 .casa-item.blocked{border-color:rgba(214,138,40,.7);}
 .casa-edit-card{border:1px solid var(--border);border-radius:10px;padding:8px;margin-bottom:8px;}
@@ -4355,10 +4358,11 @@ function casaHojeHTML(){
   const next=pend.filter(t=>t.time&&casaMinutes(t.time)>=nowMin).sort((a,b)=>casaMinutes(a.time)-casaMinutes(b.time))[0];
   const late=pend.filter(t=>t.time&&casaMinutes(t.time)<nowMin);
   const shopN=(typeof shoppingPending==='function')?shoppingPending().length:0;
-  const rows=pend.map(t=>{const pv=done[t.id]&&done[t.id].pending;const isLate=!pv&&t.time&&casaMinutes(t.time)<nowMin;return `<div class="casa-item${isLate?' late':''}${pv?' pendok':''}" onclick="casaToggle(${jsa(t.id)},${jsa(today)})">
+  const rows=pend.map(t=>{const pv=done[t.id]&&done[t.id].pending;const isLate=!pv&&t.time&&casaMinutes(t.time)<nowMin;const st=casaStatusOf(t.id,casaTodayDay);const on=!!(st&&st.s==='doing');return `<div class="casa-item${isLate?' late':''}${pv?' pendok':''}${on?' doing':''}" onclick="casaToggle(${jsa(t.id)},${jsa(today)})">
       <div class="casa-check">${pv?'⏳':''}</div>
-      <div class="casa-lbl"><div>${esc(t.label)}</div>${pv?`<div class="casa-sub pv">⏳ ${esc(done[t.id].name||'')} — aguarda validação</div>`:(isLate?'<div class="casa-sub">em atraso</div>':'')}</div>
+      <div class="casa-lbl"><div>${esc(t.label)}</div>${pv?`<div class="casa-sub pv">⏳ ${esc(done[t.id].name||'')} — aguarda validação</div>`:(on?`<div class="casa-sub" style="color:#2563eb">▶ em execução${st.name?' — '+esc(st.name):''}</div>`:(isLate?'<div class="casa-sub">em atraso</div>':''))}</div>
       ${t.time?`<div class="casa-time">${isLate?'⚠️ ':'até '}${esc(t.time)}</div>`:''}
+      ${pv?'':`<button class="casa-doing${on?' on':''}" aria-label="${on?'Parar':'Em execução'}" onclick="event.stopPropagation();casaQuickDoing(${jsa(t.id)},${jsa(today)})">▶</button>`}
     </div>`;}).join('');
   const sub=pend.length?(late.length?`<span style="color:var(--red)">${late.length} em atraso</span>`:(next?`próxima: ${esc(next.label)} até ${esc(next.time)}`:`${pend.length} por fazer`)):'<span style="color:var(--green)">✓ tudo feito hoje</span>';
   return `<div class="sdiv" style="cursor:pointer;" onclick="switchTab('casa')">🏡 Casa · ${items.length-pend.length}/${items.length} feitas · ${sub}</div>
@@ -4454,15 +4458,18 @@ function renderCasa(){
     const late=!dnAny&&(!!t._ds||(isToday&&tMin!==null&&nowMin>tMin));
     const timeLbl=t._ds?`⚠️ ${esc(casaFmtShort(t._ds))}`:(t.time?(late?`⚠️ ${esc(t.time)}`:`até ${esc(t.time)}`):'');
     const who=casaWhoOf(t,dd);
-    const stLbl=st?(st.s==='doing'?'▶ em curso':(st.s==='blocked'?`⛔ impedimento${st.note?': '+esc(String(st.note).slice(0,120)):''}`:'')):'';
+    const stLbl=st?(st.s==='doing'?`▶ em execução${st.name?' — '+esc(st.name):''}${st.at?' desde '+casaFmtTime(st.at):''}`:(st.s==='blocked'?`⛔ impedimento${st.note?': '+esc(String(st.note).slice(0,120)):''}`:'')):'';
     const sub=pv?'':dn?`✓ ${esc(dn.name||dn.by||'')} · ${casaFmtTime(dn.at)}${dn.okName?' · validada':''}`:[stLbl,t._ds?`em atraso desde ${esc(casaFmtShort(t._ds))}`:(late?'em atraso':''),t.extra&&!t._ds?'só hoje':''].filter(Boolean).join(' · ');
     const tags=[t.cat?`<span class="casa-tag">${esc(String(t.cat).slice(0,24))}</span>`:'',who?`<span class="casa-tag casa-who">👤 ${esc(casaPersonName(who))}</span>`:''].join('');
     const dsArg=t._ds?`,${jsa(t._ds)}`:'';
     const pvHtml=pv?`<div class="casa-sub pv">⏳ Marcada por ${esc(dnAny.name||dnAny.by||'')} · ${casaFmtTime(dnAny.at)} — aguarda validação</div>${casaIsManager()?`<div class="casa-ok-row"><button class="ok" onclick="event.stopPropagation();casaApprove(${jsa(t.id)}${dsArg})">✓ Validar</button><button onclick="event.stopPropagation();casaReject(${jsa(t.id)}${dsArg})">✕ Recusar</button></div>`:''}`:'';
-    return `<div class="casa-item${dn?' done':''}${pv?' pendok':''}${late&&!pv?' late':''}${st&&st.s==='blocked'?' blocked':''}" onclick="casaToggle(${jsa(t.id)}${dsArg})">
-      <div class="casa-check">${dn?'✓':(pv?'⏳':(st&&st.s==='doing'?'▶':''))}</div>
+    const doingOn=!!(st&&st.s==='doing');
+    const doingBtn=dnAny?'':`<button class="casa-doing${doingOn?' on':''}" aria-label="${doingOn?'Parar (voltar a por fazer)':'Em execução'}" title="${doingOn?'Em execução — toca para voltar a «por fazer»':'Marcar «em execução»'}" onclick="event.stopPropagation();casaQuickDoing(${jsa(t.id)}${dsArg})">▶</button>`;
+    return `<div class="casa-item${dn?' done':''}${pv?' pendok':''}${doingOn?' doing':''}${late&&!pv?' late':''}${st&&st.s==='blocked'?' blocked':''}" onclick="casaToggle(${jsa(t.id)}${dsArg})">
+      <div class="casa-check">${dn?'✓':(pv?'⏳':'')}</div>
       <div class="casa-lbl"><div>${esc(t.label)}</div>${tags?`<div style="margin-top:3px;">${tags}</div>`:''}${t.note&&!dnAny?`<div class="casa-sub">${esc(String(t.note).slice(0,200))}</div>`:''}${sub?`<div class="casa-sub">${sub}</div>`:''}${pvHtml}</div>
       ${timeLbl?`<div class="casa-time">${timeLbl}</div>`:''}
+      ${doingBtn}
       <button class="casa-more" aria-label="Mais ações" onclick="event.stopPropagation();openCasaItem(${jsa(t.id)}${dsArg})">⋯</button>
     </div>`;
   }).join('');
@@ -4548,6 +4555,31 @@ async function casaReject(id,ds){
   try{
     await window.fbUpdate(path,{[`done.${id}`]:window.fbDeleteField()});
     showUndo('✕ Marcação recusada — a tarefa volta a «por fazer»',()=>window.fbSave(path,{date,done:{[id]:prev}}));
+  }catch(e){notify('Não foi possível guardar: '+(e.code||e.message),'error');}
+}
+// ▶ «Em execução» com um toque (lado oposto ao ✓). Outro toque volta a «por fazer».
+// Mesma regra de quem pode: o responsável, um gestor, ou qualquer um se a tarefa não tiver responsável.
+async function casaQuickDoing(id,ds){
+  if(!casaMember||!window.fbSave)return;
+  const date=ds||casaDate;const path=`household/${CASA_ID}/days/${date}`;
+  const dd=casaDayDoc(date)||{};
+  if(((dd.done)||{})[id]){notify('Esta tarefa já está marcada.','info');return;}
+  const t=casaFindItem(id,date!==casaDate?date:undefined)||casaItemsFor(date,dd).find(x=>String(x.id)===String(id));
+  const label=(t&&t.label)||'Tarefa';
+  const st=casaStatusOf(id,dd);
+  if(!casaCanMarkDirect(t,dd)){notify(`É de ${casaPersonName(casaWhoOf(t,dd))} — só o responsável ou um gestor muda o estado.`,'info');return;}
+  const me=USERS[cu]||{};
+  try{
+    if(st&&st.s==='doing'){
+      const prev={...st};
+      await window.fbUpdate(path,{[`status.${id}`]:window.fbDeleteField()});
+      showUndo(`○ ${label} — voltou a «por fazer»`,()=>window.fbSave(path,{date,status:{[id]:prev}}));
+    }else{
+      const prev=st?{...st}:null;
+      await window.fbSave(path,{date,status:{[id]:{s:'doing',note:'',by:cu,name:me.name||cu,at:new Date().toISOString()}}});
+      if(typeof hapticTap==='function')hapticTap('light');
+      showUndo(`▶ ${label} — em execução`,()=>prev?window.fbSave(path,{date,status:{[id]:prev}}):window.fbUpdate(path,{[`status.${id}`]:window.fbDeleteField()}));
+    }
   }catch(e){notify('Não foi possível guardar: '+(e.code||e.message),'error');}
 }
 async function casaToggle(id,ds){

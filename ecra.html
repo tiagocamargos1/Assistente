@@ -66,6 +66,10 @@ h2 .cnt{background:var(--gold);color:var(--bg);border-radius:999px;padding:2px 1
 .code{font-size:72px;letter-spacing:12px;font-weight:700;color:var(--gold-light);margin:18px 0;font-variant-numeric:tabular-nums;}
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--gold);color:var(--bg);padding:16px 28px;border-radius:16px;font-size:22px;font-weight:600;opacity:0;transition:opacity .25s;pointer-events:none;z-index:20;}
 .toast.show{opacity:1;}
+.doing{width:64px;height:64px;border-radius:50%;border:3px solid var(--border);background:var(--surface);color:var(--text-muted);font-size:24px;flex-shrink:0;display:flex;align-items:center;justify-content:center;padding-left:4px;}
+.doing.on{background:#2563eb;border-color:#2563eb;color:#fff;}
+.item.exec{border-color:#2563eb;}
+.item.exec small{color:#60a5fa;}
 .item.pendok{border-color:#d69e2e;background:rgba(214,158,46,.10);}
 .item.pendok .chk{border-color:#d69e2e;color:#d69e2e;}
 .item.pendok small{color:#d69e2e;}
@@ -250,10 +254,12 @@ function renderTasks(){
   if(!list.length){ $('tasks').innerHTML='<div class="empty">Sem tarefas definidas.</div>'; return; }
   $('tasks').innerHTML=list.map(t=>{
     const dAny=done[t.id]; const pv=!!(dAny&&dAny.pending); const d=pv?null:dAny; const tm=mins(t.time); const late=!dAny&&tm!==null&&nowMin>tm;
-    return `<div class="item ${d?'done':''} ${pv?'pendok':''} ${late?'late':''}" data-id="${esc(t.id)}" data-label="${esc(t.label)}">
+    const st=((day&&day.status)||{})[t.id]; const ex=!dAny&&!!(st&&st.s==='doing');
+    return `<div class="item ${d?'done':''} ${pv?'pendok':''} ${ex?'exec':''} ${late&&!ex?'late':''}" data-id="${esc(t.id)}" data-label="${esc(t.label)}">
       <div class="chk">${d?'✓':(pv?'⏳':'')}</div>
-      <div class="lbl"><b>${esc(t.label)}</b><small>${pv?`⏳ ${esc(dAny.name||'')} · ${hm(dAny.at)} — aguarda validação`:d?`✓ ${esc(d.name||'')} · ${hm(d.at)}`:(late?`Em atraso — era até às ${esc(t.time)}`:(t.extra?'Só hoje':'Por fazer'))}${!d&&whoName(t)?` · 👤 ${esc(whoName(t))}`:''}</small></div>
+      <div class="lbl"><b>${esc(t.label)}</b><small>${pv?`⏳ ${esc(dAny.name||'')} · ${hm(dAny.at)} — aguarda validação`:d?`✓ ${esc(d.name||'')} · ${hm(d.at)}`:ex?`▶ Em execução — ${esc(st.name||'')} · desde ${hm(st.at)}`:(late?`Em atraso — era até às ${esc(t.time)}`:(t.extra?'Só hoje':'Por fazer'))}${!d&&whoName(t)?` · 👤 ${esc(whoName(t))}`:''}</small></div>
       ${t.time&&!dAny?`<div class="time">${esc(t.time)}</div>`:''}
+      ${dAny?'':`<button class="doing ${ex?'on':''}" data-doing="${esc(t.id)}" aria-label="Em execução">▶</button>`}
     </div>`;
   }).join('');
 }
@@ -270,6 +276,12 @@ function renderShop(){
 }
 // ── toques ──
 document.addEventListener('click', e=>{
+  const db_=e.target.closest('[data-doing]');
+  if(db_){ const it2=db_.closest('.item'); const id=db_.dataset.doing; const st=((day&&day.status)||{})[id];
+    if(st&&st.s==='doing'){ const prev={...st}; const ref=doc(db,`household/${HID}/days/${dayKey}`);
+      updateDoc(ref,{[`status.${id}`]:deleteField()}).then(()=>showUndo(`○ ${it2.dataset.label} — voltou a «por fazer»`,()=>setDoc(ref,{date:dayKey,status:{[id]:prev}},{merge:true}))).catch(err=>toast('Erro: '+(err.code||err.message)));
+    } else openWho({kind:'doing',id,label:it2.dataset.label});
+    return; }
   const it=e.target.closest('.item'); if(!it)return;
   if(it.dataset.buy){ openWho({kind:'buy',id:it.dataset.buy,label:it.dataset.label}); return; }
   const id=it.dataset.id; const d=(day&&day.done)||{};
@@ -278,7 +290,7 @@ document.addEventListener('click', e=>{
 });
 function openWho(p){
   pending=p;
-  $('whoTitle').textContent=p.kind==='buy'?'Quem comprou?':'Quem fez?';
+  $('whoTitle').textContent=p.kind==='buy'?'Quem comprou?':(p.kind==='doing'?'Quem está a fazer?':'Quem fez?');
   $('whoSub').textContent=p.label;
   const ppl=[...members(),...extraPeople()];
   $('people').innerHTML=ppl.map(m=>`<button data-key="${esc(m.key)}" data-name="${esc(m.name)}" style="border-color:${safeColor(m.color)}">${esc(m.name)}</button>`).join('')+`<button data-key="outro" data-name="Outro">Outro…</button>`;
@@ -313,6 +325,10 @@ async function commitWho(by,name){
       const undo=()=>updateDoc(ref,{[`done.${p.id}`]:deleteField()});
       if(isPend)showUndo(`⏳ ${p.label} — enviado para validação`,undo,10000);
       else showUndo(`✓ ${p.label} — ${name}`,undo);
+    }else if(p.kind==='doing'){
+      const ref=doc(db,`household/${HID}/days/${dayKey}`);
+      await setDoc(ref,{date:dayKey,status:{[p.id]:{s:'doing',note:'',by,name,at,via:'ecra'}}},{merge:true});
+      showUndo(`▶ ${p.label} — ${name}`,()=>updateDoc(ref,{[`status.${p.id}`]:deleteField()}));
     }else if(p.kind==='buy'){
       const sref=doc(db,`household/${HID}/shopping/${p.id}`);
       await setDoc(sref,{bought:true,boughtBy:by,boughtByName:name,boughtAt:at},{merge:true});
