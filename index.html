@@ -396,6 +396,17 @@ textarea::placeholder{color:var(--text-muted);white-space:pre-line;}
 .casa-item.done .casa-lbl>div:first-child{color:var(--text-muted);text-decoration:line-through;}
 .casa-sub{font-size:11px;color:var(--text-dim);margin-top:2px;}
 .casa-item.done .casa-sub{color:var(--green);}
+.casa-item.pendok{border-color:rgba(214,158,46,.55);background:rgba(214,158,46,.08);}
+.casa-item.pendok .casa-check{border-color:#d69e2e;color:#d69e2e;}
+.casa-item.pendok .casa-sub.pv{color:#b7791f;}
+.casa-ok-row{display:flex;gap:6px;margin-top:6px;}
+.casa-ok-row button{font-size:12px;padding:5px 10px;border-radius:999px;border:1px solid var(--border);background:var(--bg);color:var(--text);cursor:pointer;font-family:inherit;}
+.casa-ok-row button.ok{background:var(--green);border-color:var(--green);color:#fff;}
+.undo-bar{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);opacity:0;pointer-events:none;z-index:9999;display:flex;align-items:center;gap:14px;background:#1f2937;color:#fff;border-radius:14px;padding:10px 10px 10px 16px;box-shadow:0 8px 24px rgba(0,0,0,.3);font-size:14px;max-width:calc(100vw - 24px);transition:opacity .2s,transform .2s;}
+.undo-bar.show{opacity:1;transform:translate(-50%,0);pointer-events:auto;}
+.undo-bar button{background:#facc15;color:#1f2937;border:none;border-radius:10px;padding:8px 14px;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit;white-space:nowrap;}
+.undo-bar .ub-bar{position:absolute;left:12px;right:12px;bottom:4px;height:3px;border-radius:2px;background:rgba(255,255,255,.25);overflow:hidden;}
+.undo-bar .ub-bar i{display:block;height:100%;background:#facc15;width:100%;}
 .casa-item.late .casa-sub{color:var(--red);}
 .casa-time{font-size:11px;color:var(--text-muted);white-space:nowrap;}
 .casa-tag{display:inline-block;font-size:10px;padding:2px 7px;border-radius:999px;background:var(--surface);border:1px solid var(--border);color:var(--text-muted);margin-right:4px;}
@@ -979,6 +990,7 @@ Ex.: &quot;Pagar imposto amanhã às 10h&quot;" onkeydown="handleKey(event)"></t
   </div>
 </div>
 <!-- CASA: editar tarefas / membros -->
+<div class="undo-bar" id="undoBar" role="status" aria-live="polite"><span id="undoMsg"></span><button type="button" onclick="runUndo()">Desfazer</button><div class="ub-bar"><i id="undoProg"></i></div></div>
 <div class="modal-ov" id="shopEditModal">
   <div class="modal-box">
     <h2>✏️ Editar item</h2>
@@ -4214,7 +4226,8 @@ function casaFeedEvents(){
     const extras={};for(const e of (day.extras||[]))extras[e.id]=e.label;
     for(const [tid,dn] of Object.entries(day.done||{})){
       if(!dn||!dn.at)continue;
-      ev.push({at:dn.at,who:dn.name||dn.by||'?',uid:dn.by,icon:'🏡',text:`fez: ${labelOf[tid]||extras[tid]||tid}`});
+      ev.push({at:dn.at,who:dn.name||dn.by||'?',uid:dn.by,icon:dn.pending?'⏳':'🏡',text:`${dn.pending?'marcou (aguarda validação)':'fez'}: ${labelOf[tid]||extras[tid]||tid}`});
+      if(dn.okAt)ev.push({at:dn.okAt,who:dn.okName||dn.okBy||'?',uid:dn.okBy,icon:'✅',text:`validou: ${labelOf[tid]||extras[tid]||tid}`});
     }
   }
   for(const i of shopping){
@@ -4263,7 +4276,10 @@ function casaAnnounceChanges(day){
   const labelOf={};for(const t of casaTasks())labelOf[t.id]=t.label;
   for(const [tid,dn] of Object.entries(done)){
     if(casaSeenDone.has(tid))continue;
-    if(dn&&dn.by&&dn.by!==cu)notify(`🏡 ${dn.name||dn.by} fez: ${labelOf[tid]||tid}`,'success');
+    if(dn&&dn.by&&dn.by!==cu){
+      if(dn.pending&&casaIsManager())notify(`⏳ ${dn.name||dn.by} marcou «${labelOf[tid]||tid}» — aguarda a tua validação`,'info');
+      else if(!dn.pending)notify(`🏡 ${dn.name||dn.by} fez: ${labelOf[tid]||tid}`,'success');
+    }
   }
   casaSeenDone=new Set(Object.keys(done));
 }
@@ -4297,7 +4313,8 @@ function renderCasaMonth(){
       const ds=`${casaMonth}-${String(d).padStart(2,'0')}`;
       const day=casaMonthDays[ds];const dn=day&&day.done&&day.done[t.id];
       let cls='cell',inner='';
-      if(dn){cls+=' done';inner=`<span style="background:${esc(casaMemberColor(dn.by))}" title="${esc(dn.name||dn.by||'')} · ${casaFmtTime(dn.at)}">${esc((dn.name||dn.by||'?').charAt(0).toUpperCase())}</span>`;stats[dn.by]=(stats[dn.by]||0)+1;}
+      if(dn&&dn.pending){cls+=' future';inner='⏳';}
+      else if(dn){cls+=' done';inner=`<span style="background:${esc(casaMemberColor(dn.by))}" title="${esc(dn.name||dn.by||'')} · ${casaFmtTime(dn.at)}">${esc((dn.name||dn.by||'?').charAt(0).toUpperCase())}</span>`;stats[dn.by]=(stats[dn.by]||0)+1;}
       else if(ds<start||!casaScheduled(t,ds)){cls+=' future';}
       else if(ds<today||(ds===today&&t.time&&casaMinutes(t.time)<nowMin)){cls+=' miss';}
       else{cls+=' future';}
@@ -4333,14 +4350,14 @@ function casaHojeHTML(){
   const done=(casaTodayDay&&casaTodayDay.done)||{};
   const items=casaItemsFor(todayStr(),casaTodayDay).filter(t=>casaIsManager()||casaVisible(t,casaTodayDay));
   if(!items.length)return'';
-  const pend=items.filter(t=>!done[t.id]);
+  const pend=items.filter(t=>!casaDoneOk(done[t.id]));
   const nowMin=casaNowMin();const today=todayStr();
   const next=pend.filter(t=>t.time&&casaMinutes(t.time)>=nowMin).sort((a,b)=>casaMinutes(a.time)-casaMinutes(b.time))[0];
   const late=pend.filter(t=>t.time&&casaMinutes(t.time)<nowMin);
   const shopN=(typeof shoppingPending==='function')?shoppingPending().length:0;
-  const rows=pend.map(t=>{const isLate=t.time&&casaMinutes(t.time)<nowMin;return `<div class="casa-item${isLate?' late':''}" onclick="casaToggle(${jsa(t.id)},${jsa(today)})">
-      <div class="casa-check"></div>
-      <div class="casa-lbl"><div>${esc(t.label)}</div>${isLate?'<div class="casa-sub">em atraso</div>':''}</div>
+  const rows=pend.map(t=>{const pv=done[t.id]&&done[t.id].pending;const isLate=!pv&&t.time&&casaMinutes(t.time)<nowMin;return `<div class="casa-item${isLate?' late':''}${pv?' pendok':''}" onclick="casaToggle(${jsa(t.id)},${jsa(today)})">
+      <div class="casa-check">${pv?'⏳':''}</div>
+      <div class="casa-lbl"><div>${esc(t.label)}</div>${pv?`<div class="casa-sub pv">⏳ ${esc(done[t.id].name||'')} — aguarda validação</div>`:(isLate?'<div class="casa-sub">em atraso</div>':'')}</div>
       ${t.time?`<div class="casa-time">${isLate?'⚠️ ':'até '}${esc(t.time)}</div>`:''}
     </div>`;}).join('');
   const sub=pend.length?(late.length?`<span style="color:var(--red)">${late.length} em atraso</span>`:(next?`próxima: ${esc(next.label)} até ${esc(next.time)}`:`${pend.length} por fazer`)):'<span style="color:var(--green)">✓ tudo feito hoje</span>';
@@ -4386,7 +4403,7 @@ function casaOverdue(){
   for(const [ds,day] of Object.entries(casaMonthDays||{})){
     if(ds>=today||ds<from||(start&&ds<start))continue;
     const done=(day&&day.done)||{};
-    for(const e of (day&&day.extras)||[]){if(e&&e.label&&!done[e.id])out.push({...e,extra:true,_ds:ds});}
+    for(const e of (day&&day.extras)||[]){if(e&&e.label&&!casaDoneOk(done[e.id]))out.push({...e,extra:true,_ds:ds});}
   }
   return out.sort((a,b)=>a._ds<b._ds?-1:(a._ds>b._ds?1:0));
 }
@@ -4394,7 +4411,7 @@ function casaDayDoc(ds){return ds===casaDate?casaDay:(ds===todayStr()&&casaToday
 function casaPendingToday(){
   if(!casaMember)return 0;
   const done=(casaDay&&casaDay.done)||{};
-  return casaAllItems().filter(t=>!done[t.id]).length;
+  return casaAllItems().filter(t=>!casaDoneOk(done[t.id])).length;
 }
 function renderCasa(){
   const el=document.getElementById('casaContent');
@@ -4412,7 +4429,7 @@ function renderCasa(){
   const done=(casaDay&&casaDay.done)||{};
   const isToday=casaDate===todayStr();
   const nowMin=casaNowMin();
-  const doneCount=items.filter(t=>done[t.id]).length;
+  const doneCount=items.filter(t=>casaDoneOk(done[t.id])).length;
   const pct=items.length?Math.round(doneCount/items.length*100):0;
   const members=Object.entries((casa&&casa.members)||{});
   const avs=members.map(([uid,m])=>`<div class="casa-av" title="${esc(m.name||uid)}${m.notif?' · lembretes ativos':' · sem lembretes'}" style="background:${safeColor(m.color)};position:relative;">${esc((m.name||uid).charAt(0).toUpperCase())}<span style="position:absolute;right:-5px;bottom:-5px;font-size:10px;line-height:1;">${m.notif?'🔔':'🔕'}</span></div>`).join('');
@@ -4429,19 +4446,22 @@ function renderCasa(){
   const shown=[...overdue,...items.filter(t=>casaVisible(t,casaDay))];
   const rows=shown.map(t=>{
     const dd=t._ds?casaDayDoc(t._ds):casaDay;
-    const dn=((dd&&dd.done)||{})[t.id];
-    const st=dn?null:casaStatusOf(t.id,dd);
+    const dnAny=((dd&&dd.done)||{})[t.id];
+    const pv=!!(dnAny&&dnAny.pending);
+    const dn=pv?null:dnAny;
+    const st=dnAny?null:casaStatusOf(t.id,dd);
     const tMin=casaMinutes(t.time);
-    const late=!dn&&(!!t._ds||(isToday&&tMin!==null&&nowMin>tMin));
+    const late=!dnAny&&(!!t._ds||(isToday&&tMin!==null&&nowMin>tMin));
     const timeLbl=t._ds?`⚠️ ${esc(casaFmtShort(t._ds))}`:(t.time?(late?`⚠️ ${esc(t.time)}`:`até ${esc(t.time)}`):'');
     const who=casaWhoOf(t,dd);
     const stLbl=st?(st.s==='doing'?'▶ em curso':(st.s==='blocked'?`⛔ impedimento${st.note?': '+esc(String(st.note).slice(0,120)):''}`:'')):'';
-    const sub=dn?`✓ ${esc(dn.name||dn.by||'')} · ${casaFmtTime(dn.at)}`:[stLbl,t._ds?`em atraso desde ${esc(casaFmtShort(t._ds))}`:(late?'em atraso':''),t.extra&&!t._ds?'só hoje':''].filter(Boolean).join(' · ');
+    const sub=pv?'':dn?`✓ ${esc(dn.name||dn.by||'')} · ${casaFmtTime(dn.at)}${dn.okName?' · validada':''}`:[stLbl,t._ds?`em atraso desde ${esc(casaFmtShort(t._ds))}`:(late?'em atraso':''),t.extra&&!t._ds?'só hoje':''].filter(Boolean).join(' · ');
     const tags=[t.cat?`<span class="casa-tag">${esc(String(t.cat).slice(0,24))}</span>`:'',who?`<span class="casa-tag casa-who">👤 ${esc(casaPersonName(who))}</span>`:''].join('');
     const dsArg=t._ds?`,${jsa(t._ds)}`:'';
-    return `<div class="casa-item${dn?' done':''}${late?' late':''}${st&&st.s==='blocked'?' blocked':''}" onclick="casaToggle(${jsa(t.id)}${dsArg})">
-      <div class="casa-check">${dn?'✓':(st&&st.s==='doing'?'▶':'')}</div>
-      <div class="casa-lbl"><div>${esc(t.label)}</div>${tags?`<div style="margin-top:3px;">${tags}</div>`:''}${t.note&&!dn?`<div class="casa-sub">${esc(String(t.note).slice(0,200))}</div>`:''}${sub?`<div class="casa-sub">${sub}</div>`:''}</div>
+    const pvHtml=pv?`<div class="casa-sub pv">⏳ Marcada por ${esc(dnAny.name||dnAny.by||'')} · ${casaFmtTime(dnAny.at)} — aguarda validação</div>${casaIsManager()?`<div class="casa-ok-row"><button class="ok" onclick="event.stopPropagation();casaApprove(${jsa(t.id)}${dsArg})">✓ Validar</button><button onclick="event.stopPropagation();casaReject(${jsa(t.id)}${dsArg})">✕ Recusar</button></div>`:''}`:'';
+    return `<div class="casa-item${dn?' done':''}${pv?' pendok':''}${late&&!pv?' late':''}${st&&st.s==='blocked'?' blocked':''}" onclick="casaToggle(${jsa(t.id)}${dsArg})">
+      <div class="casa-check">${dn?'✓':(pv?'⏳':(st&&st.s==='doing'?'▶':''))}</div>
+      <div class="casa-lbl"><div>${esc(t.label)}</div>${tags?`<div style="margin-top:3px;">${tags}</div>`:''}${t.note&&!dnAny?`<div class="casa-sub">${esc(String(t.note).slice(0,200))}</div>`:''}${sub?`<div class="casa-sub">${sub}</div>`:''}${pvHtml}</div>
       ${timeLbl?`<div class="casa-time">${timeLbl}</div>`:''}
       <button class="casa-more" aria-label="Mais ações" onclick="event.stopPropagation();openCasaItem(${jsa(t.id)}${dsArg})">⋯</button>
     </div>`;
@@ -4463,18 +4483,86 @@ function renderCasa(){
       ${casaIsManager()?`<button class="rep-btn" style="margin-top:0;" onclick="openCasaEdit()">⚙️ Catálogo e membros</button>`:''}
     </div>`;
 }
+// ── Desfazer (barra com contagem, alguns segundos depois de marcar/desmarcar) ──
+let undoFn=null,undoTimer=null;
+function showUndo(msg,fn,ms=7000){
+  const bar=document.getElementById('undoBar');if(!bar)return;
+  undoFn=fn;document.getElementById('undoMsg').textContent=msg;
+  const pr=document.getElementById('undoProg');pr.style.transition='none';pr.style.width='100%';
+  bar.classList.add('show');
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{pr.style.transition=`width ${ms}ms linear`;pr.style.width='0%';}));
+  clearTimeout(undoTimer);undoTimer=setTimeout(hideUndo,ms);
+}
+function hideUndo(){clearTimeout(undoTimer);undoFn=null;const bar=document.getElementById('undoBar');if(bar)bar.classList.remove('show');}
+async function runUndo(){const fn=undoFn;hideUndo();if(!fn)return;try{await fn();notify('↩︎ Desfeito','info');}catch(e){notify('Não foi possível desfazer: '+(e.code||e.message),'error');}}
+// ── Validação: tarefa com responsável marcada por OUTRA pessoa fica «a aguardar validação»
+// (done[id].pending=true) até o dono ou um gestor aprovar. Não conta como feita.
+function casaDoneOk(dn){return !!dn&&!dn.pending;}
+function casaCanMarkDirect(t,dd){
+  if(casaIsManager())return true;
+  const w=t?casaWhoOf(t,dd):'';
+  return !w||w===casaEmail();
+}
+async function casaMarkDone(id,date){
+  const path=`household/${CASA_ID}/days/${date}`;
+  const dd=casaDayDoc(date)||{};
+  const t=casaFindItem(id,date!==casaDate?date:undefined)||casaItemsFor(date,dd).find(x=>String(x.id)===String(id));
+  const label=(t&&t.label)||'Tarefa';
+  const me=USERS[cu]||{};
+  const direct=casaCanMarkDirect(t,dd);
+  const entry={by:cu,name:me.name||cu,at:new Date().toISOString()};
+  if(!direct)entry.pending=true;
+  await window.fbSave(path,{date,done:{[id]:entry}});
+  if(casaStatusOf(id,dd))await window.fbUpdate(path,{[`status.${id}`]:window.fbDeleteField()}).catch(()=>{});
+  hapticTap&&hapticTap('light');
+  const undo=()=>window.fbUpdate(path,{[`done.${id}`]:window.fbDeleteField()});
+  if(direct)showUndo(`✓ ${label}`,undo);
+  else showUndo(`⏳ ${label} — enviada para validação (é de ${casaPersonName(casaWhoOf(t,dd))})`,undo,9000);
+}
+async function casaUnmark(id,date){
+  const path=`household/${CASA_ID}/days/${date}`;
+  const dd=casaDayDoc(date)||{};const dn=((dd.done)||{})[id];if(!dn)return;
+  if(!(casaIsManager()||dn.by===cu)){
+    notify(`Marcada por ${dn.name||dn.by}. Só quem marcou ou um gestor pode desmarcar.`,'info');return false;
+  }
+  const t=casaFindItem(id,date!==casaDate?date:undefined);const label=(t&&t.label)||'Tarefa';
+  const prev={...dn};
+  await window.fbUpdate(path,{[`done.${id}`]:window.fbDeleteField()});
+  showUndo(`○ ${label} desmarcada`,()=>window.fbSave(path,{date,done:{[id]:prev}}));
+  return true;
+}
+async function casaApprove(id,ds){
+  if(!casaIsManager())return;
+  const date=ds||casaDate;const path=`household/${CASA_ID}/days/${date}`;
+  const me=USERS[cu]||{};
+  try{
+    await window.fbUpdate(path,{[`done.${id}.pending`]:window.fbDeleteField(),[`done.${id}.okBy`]:cu,[`done.${id}.okName`]:me.name||cu,[`done.${id}.okAt`]:new Date().toISOString()});
+    notify('✓ Validada','success');
+  }catch(e){notify('Não foi possível guardar: '+(e.code||e.message),'error');}
+}
+async function casaReject(id,ds){
+  if(!casaIsManager())return;
+  const date=ds||casaDate;const path=`household/${CASA_ID}/days/${date}`;
+  const dn=((casaDayDoc(date)||{}).done||{})[id];if(!dn)return;
+  const prev={...dn};
+  try{
+    await window.fbUpdate(path,{[`done.${id}`]:window.fbDeleteField()});
+    showUndo('✕ Marcação recusada — a tarefa volta a «por fazer»',()=>window.fbSave(path,{date,done:{[id]:prev}}));
+  }catch(e){notify('Não foi possível guardar: '+(e.code||e.message),'error');}
+}
 async function casaToggle(id,ds){
   if(!casaMember||!window.fbSave)return;
   const date=ds||casaDate;
-  const path=`household/${CASA_ID}/days/${date}`;
-  const done=(casaDayDoc(date)||{}).done||{};
+  const dn=((casaDayDoc(date)||{}).done||{})[id];
   try{
-    if(done[id]){
-      await window.fbUpdate(path,{[`done.${id}`]:window.fbDeleteField()});
-    }else{
-      const me=USERS[cu]||{};
-      await window.fbSave(path,{date,done:{[id]:{by:cu,name:me.name||cu,at:new Date().toISOString()}}});
+    if(dn&&dn.pending){
+      // a aguardar validação: o gestor decide na folha «⋯»; quem marcou pode retirar
+      if(casaIsManager()){openCasaItem(id,ds);return;}
+      if(dn.by===cu){await casaUnmark(id,date);return;}
+      notify(`A aguardar validação (marcada por ${dn.name||dn.by}).`,'info');return;
     }
+    if(dn){await casaUnmark(id,date);return;}
+    await casaMarkDone(id,date);
   }catch(e){console.error('casaToggle',e);notify('Não foi possível guardar: '+(e.code||e.message),'error');}
 }
 // Folha de ações de uma tarefa do dia: estado, motivo do impedimento, responsável (gestores)
@@ -4500,7 +4588,8 @@ function openCasaItem(id,ds){
       <button class="close-btn grp-main" style="margin:0;" onclick="casaSetStatus('done')">✓ Feita</button>
     </div>
     ${st&&st.s==='blocked'&&st.note?`<p class="grp-p" style="margin-top:10px;">Motivo: ${esc(String(st.note).slice(0,200))}</p>`:''}
-    ${dn?`<p class="grp-p" style="margin-top:10px;color:var(--green)">✓ Feita por ${esc(dn.name||dn.by||'')} às ${casaFmtTime(dn.at)}</p>`:''}
+    ${dn&&dn.pending?`<p class="grp-p" style="margin-top:10px;color:#b7791f">⏳ Marcada por ${esc(dn.name||dn.by||'')} às ${casaFmtTime(dn.at)}${dn.via==='ecra'?' (no ecrã)':''} — aguarda validação</p>${casaIsManager()?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><button class="close-btn grp-main" style="margin:0;" onclick="casaApprove(${jsa(t.id)},${jsa(casaItemDate)});closeCasaItem()">✓ Validar (foi feita)</button><button class="close-btn" style="margin:0;color:var(--red);" onclick="casaReject(${jsa(t.id)},${jsa(casaItemDate)});closeCasaItem()">✕ Recusar</button></div>`:''}`:''}
+    ${casaDoneOk(dn)?`<p class="grp-p" style="margin-top:10px;color:var(--green)">✓ Feita por ${esc(dn.name||dn.by||'')} às ${casaFmtTime(dn.at)}${dn.okName?` · validada por ${esc(dn.okName)}`:''}</p>`:''}
     ${t._ds?'':`<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;"><button class="close-btn" style="margin:0;" onclick="casaMoveItem(-1)">↑ Subir</button><button class="close-btn" style="margin:0;" onclick="casaMoveItem(1)">↓ Descer</button></div>`}
     ${whoSel}
     ${t.extra?`<button class="close-btn" style="color:var(--red);" onclick="casaRemoveExtra(${jsa(t.id)}${t._ds?`,${jsa(t._ds)}`:''});closeCasaItem()">${t._ds?'Cancelar (retirar)':'Retirar deste dia'}</button>`:''}`;
@@ -4529,10 +4618,11 @@ async function casaSetStatus(s){
   const me=USERS[cu]||{};
   try{
     if(s==='done'){
-      if(!done)await window.fbSave(path,{date:ds,done:{[id]:{by:cu,name:me.name||cu,at:new Date().toISOString()}}});
-      if(casaStatusOf(id,dd))await window.fbUpdate(path,{[`status.${id}`]:window.fbDeleteField()});
+      if(!done)await casaMarkDone(id,ds);
+      else if(done.pending&&casaIsManager())await casaApprove(id,ds);
+      else if(casaStatusOf(id,dd))await window.fbUpdate(path,{[`status.${id}`]:window.fbDeleteField()});
     }else{
-      if(done)await window.fbUpdate(path,{[`done.${id}`]:window.fbDeleteField()});
+      if(done){const ok=await casaUnmark(id,ds);if(ok===false){closeCasaItem();return;}}
       if(!s){if(casaStatusOf(id,dd))await window.fbUpdate(path,{[`status.${id}`]:window.fbDeleteField()});}
       else{
         let note='';
@@ -4962,7 +5052,10 @@ async function toggleShoppingItem(id){
   const me=USERS[cu]||{};
   try{
     if(it.bought)await window.fbSave(`household/${CASA_ID}/shopping/${id}`,{bought:false,boughtBy:null,boughtByName:null,boughtAt:null});
-    else await window.fbSave(`household/${CASA_ID}/shopping/${id}`,{bought:true,boughtBy:cu,boughtByName:me.name||cu,boughtAt:new Date().toISOString()});
+    else{
+      await window.fbSave(`household/${CASA_ID}/shopping/${id}`,{bought:true,boughtBy:cu,boughtByName:me.name||cu,boughtAt:new Date().toISOString()});
+      showUndo(`✓ Comprado: ${it.label}`,()=>window.fbSave(`household/${CASA_ID}/shopping/${id}`,{bought:false,boughtBy:null,boughtByName:null,boughtAt:null}));
+    }
   }catch(e){notify('Erro: '+(e.code||e.message),'error');}
 }
 async function removeShoppingItem(id){

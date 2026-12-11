@@ -66,6 +66,12 @@ h2 .cnt{background:var(--gold);color:var(--bg);border-radius:999px;padding:2px 1
 .code{font-size:72px;letter-spacing:12px;font-weight:700;color:var(--gold-light);margin:18px 0;font-variant-numeric:tabular-nums;}
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--gold);color:var(--bg);padding:16px 28px;border-radius:16px;font-size:22px;font-weight:600;opacity:0;transition:opacity .25s;pointer-events:none;z-index:20;}
 .toast.show{opacity:1;}
+.item.pendok{border-color:#d69e2e;background:rgba(214,158,46,.10);}
+.item.pendok .chk{border-color:#d69e2e;color:#d69e2e;}
+.item.pendok small{color:#d69e2e;}
+.undo{position:fixed;left:50%;bottom:24px;transform:translate(-50%,30px);opacity:0;pointer-events:none;z-index:25;display:flex;align-items:center;gap:22px;background:#1f2937;color:#fff;border-radius:20px;padding:16px 16px 16px 28px;font-size:24px;font-weight:600;box-shadow:0 10px 30px rgba(0,0,0,.4);transition:opacity .2s,transform .2s;max-width:94vw;}
+.undo.show{opacity:1;transform:translate(-50%,0);pointer-events:auto;}
+.undo button{background:#facc15;color:#1f2937;border:0;border-radius:14px;padding:16px 26px;font-size:24px;font-weight:800;white-space:nowrap;}
 </style>
 </head>
 <body>
@@ -116,6 +122,7 @@ h2 .cnt{background:var(--gold);color:var(--bg);border-radius:999px;padding:2px 1
   <p style="font-size:16px;">Fica ligado para sempre neste aparelho. Só vê as tarefas do dia e a lista de compras — nunca dados pessoais de ninguém.</p>
 </div></div>
 <div class="toast" id="toast"></div>
+<div class="undo" id="undoBar"><span id="undoMsg"></span><button onclick="runUndo()">Desfazer</button></div>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
@@ -151,6 +158,19 @@ let unsubCasa=null, unsubDay=null, unsubShop=null, unsubDev=null, approved=false
 let pending=null; // {kind:'task'|'buy', id, label}
 
 function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'),2200); }
+// Barra «Desfazer» durante alguns segundos depois de marcar
+let undoFn=null;
+function showUndo(msg,fn,ms=8000){ undoFn=fn; $('undoMsg').textContent=msg; $('undoBar').classList.add('show'); clearTimeout(showUndo._t); showUndo._t=setTimeout(hideUndo,ms); }
+function hideUndo(){ undoFn=null; clearTimeout(showUndo._t); $('undoBar').classList.remove('show'); }
+window.runUndo=async()=>{ const fn=undoFn; hideUndo(); if(!fn)return; try{ await fn(); toast('↩︎ Desfeito'); }catch(err){ toast('Erro: '+(err.code||err.message)); } };
+// Responsável da tarefa (e-mail ou «x:nome») → chave de pessoa usada no ecrã
+function whoRaw(t){ return String(((day&&day.who)||{})[t.id]!==undefined?day.who[t.id]:(t.who||'')).toLowerCase(); }
+function personKeyOfWho(w){
+  if(!w)return '';
+  if(w.startsWith('x:'))return 'x_'+w.slice(2).replace(/[^a-z0-9]+/g,'_');
+  const e=Object.entries((casa&&casa.members)||{}).find(([k,m])=>m&&m.email&&String(m.email).toLowerCase()===w);
+  return e?e[0]:'?';
+}
 function tick(){
   const d=new Date();
   $('clock').textContent=`${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -223,16 +243,17 @@ function renderTasks(){
   if(!approved)return;
   const list=tasks(), done=(day&&day.done)||{};
   const now=new Date(), nowMin=now.getHours()*60+now.getMinutes();
-  const pend=list.filter(t=>!done[t.id]);
+  const ok=d=>!!d&&!d.pending;
+  const pend=list.filter(t=>!ok(done[t.id]));
   $('cnt').textContent=pend.length;
   $('prog').style.width=list.length?Math.round((list.length-pend.length)/list.length*100)+'%':'0';
   if(!list.length){ $('tasks').innerHTML='<div class="empty">Sem tarefas definidas.</div>'; return; }
   $('tasks').innerHTML=list.map(t=>{
-    const d=done[t.id]; const tm=mins(t.time); const late=!d&&tm!==null&&nowMin>tm;
-    return `<div class="item ${d?'done':''} ${late?'late':''}" data-id="${esc(t.id)}" data-label="${esc(t.label)}">
-      <div class="chk">${d?'✓':''}</div>
-      <div class="lbl"><b>${esc(t.label)}</b><small>${d?`✓ ${esc(d.name||'')} · ${hm(d.at)}`:(late?`Em atraso — era até às ${esc(t.time)}`:(t.extra?'Só hoje':'Por fazer'))}${!d&&whoName(t)?` · 👤 ${esc(whoName(t))}`:''}</small></div>
-      ${t.time&&!d?`<div class="time">${esc(t.time)}</div>`:''}
+    const dAny=done[t.id]; const pv=!!(dAny&&dAny.pending); const d=pv?null:dAny; const tm=mins(t.time); const late=!dAny&&tm!==null&&nowMin>tm;
+    return `<div class="item ${d?'done':''} ${pv?'pendok':''} ${late?'late':''}" data-id="${esc(t.id)}" data-label="${esc(t.label)}">
+      <div class="chk">${d?'✓':(pv?'⏳':'')}</div>
+      <div class="lbl"><b>${esc(t.label)}</b><small>${pv?`⏳ ${esc(dAny.name||'')} · ${hm(dAny.at)} — aguarda validação`:d?`✓ ${esc(d.name||'')} · ${hm(d.at)}`:(late?`Em atraso — era até às ${esc(t.time)}`:(t.extra?'Só hoje':'Por fazer'))}${!d&&whoName(t)?` · 👤 ${esc(whoName(t))}`:''}</small></div>
+      ${t.time&&!dAny?`<div class="time">${esc(t.time)}</div>`:''}
     </div>`;
   }).join('');
 }
@@ -252,7 +273,7 @@ document.addEventListener('click', e=>{
   const it=e.target.closest('.item'); if(!it)return;
   if(it.dataset.buy){ openWho({kind:'buy',id:it.dataset.buy,label:it.dataset.label}); return; }
   const id=it.dataset.id; const d=(day&&day.done)||{};
-  if(d[id]){ pending={kind:'undo',id,label:it.dataset.label}; $('undoSub').textContent=it.dataset.label+' — marcado por '+(d[id].name||'')+' às '+hm(d[id].at); $('undoOv').classList.add('open'); }
+  if(d[id]){ pending={kind:'undo',id,label:it.dataset.label}; $('undoSub').textContent=it.dataset.label+' — marcado por '+(d[id].name||'')+' às '+hm(d[id].at)+(d[id].pending?' (aguarda validação)':''); $('undoOv').classList.add('open'); }
   else openWho({kind:'task',id,label:it.dataset.label});
 });
 function openWho(p){
@@ -282,11 +303,20 @@ async function commitWho(by,name){
   if(!p)return;
   try{
     if(p.kind==='task'){
-      await setDoc(doc(db,`household/${HID}/days/${dayKey}`),{date:dayKey,done:{[p.id]:{by,name,at,via:'ecra'}}},{merge:true});
-      toast(`✓ ${p.label} — ${name}`);
+      // Tarefa com responsável marcada por outra pessoa → fica a aguardar validação no Assistente
+      const t=tasks().find(x=>String(x.id)===String(p.id));
+      const respKey=t?personKeyOfWho(whoRaw(t)):'';
+      const isPend=!!respKey&&respKey!==by;
+      const entry={by,name,at,via:'ecra'}; if(isPend)entry.pending=true;
+      const ref=doc(db,`household/${HID}/days/${dayKey}`);
+      await setDoc(ref,{date:dayKey,done:{[p.id]:entry}},{merge:true});
+      const undo=()=>updateDoc(ref,{[`done.${p.id}`]:deleteField()});
+      if(isPend)showUndo(`⏳ ${p.label} — enviado para validação`,undo,10000);
+      else showUndo(`✓ ${p.label} — ${name}`,undo);
     }else if(p.kind==='buy'){
-      await setDoc(doc(db,`household/${HID}/shopping/${p.id}`),{bought:true,boughtBy:by,boughtByName:name,boughtAt:at},{merge:true});
-      toast(`✓ Comprado: ${p.label}`);
+      const sref=doc(db,`household/${HID}/shopping/${p.id}`);
+      await setDoc(sref,{bought:true,boughtBy:by,boughtByName:name,boughtAt:at},{merge:true});
+      showUndo(`✓ Comprado: ${p.label}`,()=>setDoc(sref,{bought:false,boughtBy:null,boughtByName:null,boughtAt:null},{merge:true}));
     }
   }catch(err){ toast('Não foi possível guardar: '+(err.code||err.message)); }
 }
